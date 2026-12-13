@@ -1,7 +1,13 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { OrderDto, ProviderListItemDto } from '../../core/models';
+import { OrderCardDto, OrderStatus, ProviderListItemDto } from '../../core/models';
 import { OrderService, ProviderService } from '../../core/services';
+import { getErrorMessage } from '../../core/utils/http-error';
+import { labelOf, ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS, statusClass } from './order-labels';
 
+/** Rows requested per keyset page. */
+const PAGE_LIMIT = 20;
+
+/** Admin order list (`GET api/orders`): filters, keyset "Cargar más" and the order detail with status changes. */
 @Component({
   selector: 'app-orders',
   templateUrl: './orders.component.html',
@@ -9,26 +15,29 @@ import { OrderService, ProviderService } from '../../core/services';
   standalone: false
 })
 export class OrdersComponent implements OnInit {
-  orders: OrderDto[] = [];
+  orders: OrderCardDto[] = [];
   loading = false;
+  loadingMore = false;
   error = '';
 
-  // Filtros
+  /** Cursor of the next page; null when the last page was loaded. */
+  nextCursor: string | number | null = null;
+
+  // Filtros (todos opcionales; la API no devuelve totales)
   providers: ProviderListItemDto[] = [];
   loadingProviders = false;
   selectedProviderId: number | null = null;
+  statusFilter: OrderStatus | '' = '';
   startDate = '';
   endDate = '';
-  hasSearched = false;
 
-  // Expandir detalles
-  expandedOrderId: string | null = null;
+  readonly statusOptions = ORDER_STATUS_OPTIONS;
+  readonly statusClass = statusClass;
 
-  // Paginación server-side
-  currentPage = 1;
-  pageSize = 10;
-  totalPages = 1;
-  totalCount = 0;
+  /** Order opened in the detail modal. */
+  detailOrderId: number | null = null;
+  /** A status change happened while the detail was open: reload the list when it closes. */
+  private listStale = false;
 
   constructor(
     private orderService: OrderService,
@@ -38,21 +47,7 @@ export class OrdersComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadProviders();
-    this.setDefaultDates();
-  }
-
-  setDefaultDates(): void {
-    const now = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-    this.startDate = this.formatDateForInput(firstDay);
-    this.endDate = this.formatDateForInput(now);
-  }
-
-  formatDateForInput(date: Date): string {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    this.loadOrders();
   }
 
   loadProviders(): void {
@@ -64,102 +59,105 @@ export class OrdersComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
+        // The provider filter is optional; the list still works without it.
         this.loadingProviders = false;
         this.cdr.detectChanges();
       }
     });
   }
 
-  canSearch(): boolean {
-    return !!this.selectedProviderId && !!this.startDate && !!this.endDate;
+  private query() {
+    return {
+      status: this.statusFilter,
+      providerId: this.selectedProviderId,
+      from: this.startDate,
+      to: this.endDate,
+      limit: PAGE_LIMIT
+    };
+  }
+
+  /** `from` after `to` is a 400 on the API; catch it before the request. */
+  private rangeError(): string {
+    if (this.startDate && this.endDate && this.startDate > this.endDate) {
+      return 'La fecha de inicio no puede ser posterior a la fecha de fin.';
+    }
+    return '';
   }
 
   searchOrders(): void {
-    if (!this.canSearch()) {
-      this.error = 'Debe seleccionar Proveedor, Fecha Inicio y Fecha Fin';
+    const invalid = this.rangeError();
+    if (invalid) {
+      this.error = invalid;
       return;
     }
-
-    this.currentPage = 1;
     this.loadOrders();
   }
 
+  clearFilters(): void {
+    this.statusFilter = '';
+    this.selectedProviderId = null;
+    this.startDate = '';
+    this.endDate = '';
+    this.loadOrders();
+  }
+
+  /** Loads the first page for the current filters (replaces the loaded rows). */
   loadOrders(): void {
     this.loading = true;
     this.error = '';
-    this.hasSearched = true;
-    this.expandedOrderId = null;
+    this.nextCursor = null;
+    this.listStale = false;
 
-    this.orderService.getPaginated(
-      this.selectedProviderId!,
-      this.startDate,
-      this.endDate,
-      this.currentPage,
-      this.pageSize
-    ).subscribe({
-      next: (response) => {
-        if (response.success && response.data) {
-          this.orders = response.data.items;
-          this.currentPage = response.data.pageNumber;
-          this.totalPages = response.data.totalPages;
-          this.totalCount = response.data.totalCount;
-        } else {
-          this.orders = [];
-          this.totalCount = 0;
-          this.totalPages = 1;
-          this.error = response.mensaje || 'Error al cargar órdenes';
-        }
+    this.orderService.list(this.query()).subscribe({
+      next: (page) => {
+        this.orders = page.items;
+        this.nextCursor = page.nextCursor;
         this.loading = false;
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.error = 'Error de conexión al cargar órdenes';
+        this.orders = [];
+        this.error = getErrorMessage(err, 'Error al cargar órdenes');
         this.loading = false;
         this.cdr.detectChanges();
-        console.error(err);
       }
     });
   }
 
-  toggleDetails(orderId: string): void {
-    this.expandedOrderId = this.expandedOrderId === orderId ? null : orderId;
+  /** Appends the next keyset page. */
+  loadMore(): void {
+    if (this.nextCursor === null || this.loadingMore) return;
+
+    this.loadingMore = true;
+    this.orderService.list({ ...this.query(), after: this.nextCursor }).subscribe({
+      next: (page) => {
+        this.orders = [...this.orders, ...page.items];
+        this.nextCursor = page.nextCursor;
+        this.loadingMore = false;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.error = getErrorMessage(err, 'Error al cargar más órdenes');
+        this.loadingMore = false;
+        this.cdr.detectChanges();
+      }
+    });
   }
 
-  changePage(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-      this.loadOrders();
-    }
+  openDetail(order: OrderCardDto): void {
+    this.detailOrderId = order.id;
   }
 
-  getProviderName(providerId: number): string {
-    const provider = this.providers.find(p => p.id === providerId);
-    return provider ? (provider.tradeName || provider.legalName) : `Proveedor #${providerId}`;
+  onDetailChanged(): void {
+    this.listStale = true;
   }
 
-  getPurchaseStateClass(state: string): string {
-    switch (state.toLowerCase()) {
-      case 'processing': return 'state-processing';
-      case 'shipped': return 'state-shipped';
-      case 'delivered': return 'state-delivered';
-      case 'cancelled': return 'state-cancelled';
-      default: return 'state-default';
-    }
+  closeDetail(): void {
+    this.detailOrderId = null;
+    if (this.listStale) this.loadOrders();
   }
 
-  getPages(): number[] {
-    const pages: number[] = [];
-    const maxVisible = 5;
-    let start = Math.max(1, this.currentPage - Math.floor(maxVisible / 2));
-    let end = Math.min(this.totalPages, start + maxVisible - 1);
-
-    if (end - start + 1 < maxVisible) {
-      start = Math.max(1, end - maxVisible + 1);
-    }
-
-    for (let i = start; i <= end; i++) {
-      pages.push(i);
-    }
-    return pages;
+  statusLabel(status: string): string {
+    return labelOf(ORDER_STATUS_LABELS, status);
   }
 }

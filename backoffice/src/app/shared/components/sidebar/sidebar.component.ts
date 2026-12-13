@@ -57,14 +57,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
   private providerMenu: MenuItem[] = [
     { label: 'Dashboard', icon: 'dashboard', route: '/provider/dashboard' },
     { label: 'Mis Productos', icon: 'inventory_2', route: '/provider/products' },
-    {
-      label: 'Órdenes',
-      icon: 'receipt_long',
-      children: [
-        { label: 'Crear Orden', icon: 'add_circle', route: '/provider/orders' },
-        { label: 'Buscar Orden', icon: 'search', route: '/provider/search-orders' }
-      ]
-    },
+    { label: 'Mis Pedidos', icon: 'receipt_long', route: '/provider/search-orders' },
     {
       label: 'Reviews',
       icon: 'rate_review',

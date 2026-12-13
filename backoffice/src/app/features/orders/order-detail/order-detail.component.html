@@ -1,0 +1,257 @@
+<div class="modal-overlay" (click)="close()">
+  <div class="modal modal-order" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>
+        Pedido {{ order?.orderNumber || ('#' + orderId) }}
+        <span class="status-badge" *ngIf="order" [ngClass]="statusClass(order.status)">{{ orderStatusLabel(order.status) }}</span>
+      </h3>
+      <button class="close-btn" (click)="close()" title="Cerrar">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="notice-message" *ngIf="notice">
+        <span class="material-icons">check_circle</span>
+        {{ notice }}
+        <button class="notice-close" (click)="notice = ''"><span class="material-icons">close</span></button>
+      </div>
+
+      <div class="error-message" *ngIf="error">
+        <span class="material-icons">error</span>
+        {{ error }}
+        <button class="retry-link" (click)="load()">Reintentar</button>
+      </div>
+
+      <div class="loading-box" *ngIf="loading && !order">
+        <div class="spinner"></div>
+        <span>Cargando pedido...</span>
+      </div>
+
+      <ng-container *ngIf="order">
+        <!-- Cabecera -->
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-label">Fecha</span>
+            <span>{{ order.placedAt | date:'dd/MM/yyyy HH:mm' }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">{{ scope === 'admin' ? 'Total del pedido' : 'Total de tu parte' }}</span>
+            <span class="summary-total">{{ order.grandTotal | number:'1.2-2' }} {{ order.currencyCode }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Subtotal</span>
+            <span>{{ order.subtotal | number:'1.2-2' }} {{ order.currencyCode }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Descuento</span>
+            <span>{{ order.discountTotal | number:'1.2-2' }} {{ order.currencyCode }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Impuestos</span>
+            <span>{{ order.taxTotal | number:'1.2-2' }} {{ order.currencyCode }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Envío</span>
+            <span>{{ order.shippingTotal | number:'1.2-2' }} {{ order.currencyCode }}</span>
+          </div>
+        </div>
+
+        <div class="info-grid">
+          <div class="info-box">
+            <h5><span class="material-icons">place</span> Dirección de entrega</h5>
+            <ng-container *ngIf="addressLines(order.shippingAddress).length > 0; else noAddress">
+              <div *ngFor="let line of addressLines(order.shippingAddress)">{{ line }}</div>
+            </ng-container>
+            <ng-template #noAddress><span class="muted">Sin dirección registrada</span></ng-template>
+          </div>
+          <div class="info-box" *ngIf="billingLines(order.billingInfo).length > 0">
+            <h5><span class="material-icons">receipt</span> Facturación</h5>
+            <div *ngFor="let line of billingLines(order.billingInfo)">{{ line }}</div>
+          </div>
+          <div class="info-box" *ngIf="order.notes">
+            <h5><span class="material-icons">notes</span> Notas del cliente</h5>
+            <div>{{ order.notes }}</div>
+          </div>
+        </div>
+
+        <!-- Pedidos por proveedor -->
+        <div class="part-card" *ngFor="let part of order.providerOrders">
+          <div class="part-header">
+            <div class="part-title">
+              <span class="material-icons">storefront</span>
+              <strong>{{ scope === 'admin' ? providerName(part.providerId) : 'Tu pedido' }}</strong>
+              <span class="part-id">#{{ part.id }}</span>
+              <span class="status-badge" [ngClass]="statusClass(part.status)">{{ partStatusLabel(part.status) }}</span>
+              <span class="status-badge state-delivered" *ngIf="isPaid(part)">Pagado</span>
+            </div>
+            <div class="part-total">{{ part.total | number:'1.2-2' }} {{ order.currencyCode }}</div>
+          </div>
+
+          <!-- Acciones válidas para el estado actual -->
+          <div class="part-actions" *ngIf="actionsFor(part).length > 0">
+            <button
+              *ngFor="let kind of actionsFor(part)"
+              class="btn-action"
+              [class.danger]="isDestructive(kind)"
+              (click)="openAction(part, kind)">
+              <span class="material-icons">{{ actionText[kind].icon }}</span>
+              {{ actionText[kind].button }}
+            </button>
+          </div>
+
+          <div class="table-scroll">
+            <table class="details-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Producto</th>
+                  <th>SKU</th>
+                  <th>Cant.</th>
+                  <th>Precio unit. (sin impuestos)</th>
+                  <th>Descuento</th>
+                  <th>Impuestos</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of part.items">
+                  <td>
+                    <img *ngIf="item.imageUrl" [src]="item.imageUrl" [alt]="item.productName" class="detail-product-img">
+                    <span *ngIf="!item.imageUrl" class="material-icons no-img-icon">image</span>
+                  </td>
+                  <td>
+                    <div class="product-name">{{ item.productName }}</div>
+                    <small class="muted" *ngIf="item.variantLabel">{{ item.variantLabel }}</small>
+                    <small class="muted" *ngIf="item.brandName"> · {{ item.brandName }}</small>
+                  </td>
+                  <td>{{ item.sku }}</td>
+                  <td>{{ item.quantity }}</td>
+                  <td>{{ item.unitPrice | number:'1.2-2' }}</td>
+                  <td>{{ item.discountAmount | number:'1.2-2' }}</td>
+                  <td>{{ item.taxAmount | number:'1.2-2' }}</td>
+                  <td class="subtotal-cell">{{ item.lineTotal | number:'1.2-2' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagos -->
+          <h5 class="section-title"><span class="material-icons">payments</span> Pagos</h5>
+          <div class="table-scroll" *ngIf="part.payments.length > 0; else noPayments">
+            <table class="details-table">
+              <thead>
+                <tr>
+                  <th>Método</th>
+                  <th>Estado</th>
+                  <th>Monto</th>
+                  <th>Pagado el</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let payment of part.payments">
+                  <td>{{ paymentMethodLabel(payment.paymentMethodCode) }}</td>
+                  <td><span class="status-badge" [ngClass]="statusClass(payment.status)">{{ paymentStatusLabel(payment.status) }}</span></td>
+                  <td>{{ payment.amount | number:'1.2-2' }} {{ payment.currencyCode }}</td>
+                  <td>{{ payment.paidAt ? (payment.paidAt | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ng-template #noPayments><p class="muted">Sin pagos registrados.</p></ng-template>
+
+          <!-- Plan de crédito (solo lectura) -->
+          <ng-container *ngIf="part.creditPlan as plan">
+            <h5 class="section-title"><span class="material-icons">credit_score</span> Crédito del proveedor</h5>
+            <div class="plan-summary">
+              <span><strong>{{ plan.installmentsCount }}</strong> cuotas {{ frequencyLabel(plan.frequency) | lowercase }}es</span>
+              <span>Interés: <strong>{{ plan.interestRatePercent | number:'1.0-2' }}%</strong> por cuota</span>
+              <span>Financiado: <strong>{{ plan.financedAmount | number:'1.2-2' }}</strong></span>
+              <span>Intereses: <strong>{{ plan.interestAmount | number:'1.2-2' }}</strong></span>
+              <span>Total: <strong>{{ plan.totalAmount | number:'1.2-2' }}</strong></span>
+              <span>Cuota: <strong>{{ plan.installmentAmount | number:'1.2-2' }}</strong></span>
+              <span>Estado: <span class="status-badge" [ngClass]="statusClass(plan.status)">{{ installmentStatusLabel(plan.status) }}</span></span>
+            </div>
+            <div class="table-scroll">
+              <table class="details-table">
+                <thead>
+                  <tr>
+                    <th>N.º</th>
+                    <th>Vence</th>
+                    <th>Monto</th>
+                    <th>Pagado</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let installment of plan.installments">
+                    <td>{{ installment.number }}</td>
+                    <td>{{ installment.dueDate | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ installment.amount | number:'1.2-2' }}</td>
+                    <td>{{ installment.paidAmount | number:'1.2-2' }}</td>
+                    <td><span class="status-badge" [ngClass]="statusClass(installment.status)">{{ installmentStatusLabel(installment.status) }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </ng-container>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="close()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirmación de una acción -->
+<div class="modal-overlay modal-overlay-top" *ngIf="pending" (click)="cancelAction()">
+  <div class="modal modal-sm" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ actionText[pending.kind].title }}</h3>
+      <button class="close-btn" (click)="cancelAction()" [disabled]="busy">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="error-message" *ngIf="actionError">
+        <span class="material-icons">error</span>
+        {{ actionError }}
+      </div>
+
+      <p class="action-hint">{{ actionHint(pending.kind) }}</p>
+
+      <div class="form-group" *ngIf="needsReason(pending.kind)">
+        <label>Motivo (opcional)</label>
+        <textarea rows="3" [(ngModel)]="form.reason" [maxlength]="maxReason" placeholder="Motivo para el historial"></textarea>
+      </div>
+
+      <ng-container *ngIf="pending.kind === 'ship'">
+        <div class="form-group">
+          <label>Empresa de transporte *</label>
+          <input type="text" [(ngModel)]="form.carrier" [maxlength]="maxCarrier" placeholder="Ej. Olva Courier">
+        </div>
+        <div class="form-group">
+          <label>Número de seguimiento</label>
+          <input type="text" [(ngModel)]="form.trackingNumber" [maxlength]="maxTracking">
+        </div>
+        <div class="form-group">
+          <label>Fecha estimada de entrega</label>
+          <input type="date" [(ngModel)]="form.estimatedDeliveryDate">
+        </div>
+      </ng-container>
+
+      <div class="form-group" *ngIf="pending.kind === 'confirm_payment'">
+        <label>Referencia del pago (opcional)</label>
+        <input type="text" [(ngModel)]="form.reference" [maxlength]="maxReference" placeholder="N.º de operación o voucher">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="cancelAction()" [disabled]="busy">Volver</button>
+      <button [class]="isDestructive(pending.kind) ? 'btn-danger' : 'btn-primary'" (click)="confirmAction()" [disabled]="busy">
+        {{ busy ? 'Procesando...' : actionText[pending.kind].button }}
+      </button>
+    </div>
+  </div>
+</div>

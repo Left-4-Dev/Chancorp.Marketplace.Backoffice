@@ -58,10 +58,8 @@ const routes: Routes = [
         path: 'provider/products', 
         loadChildren: () => import('./features/provider-products/provider-products.module').then(m => m.ProviderProductsModule) 
       },
-      { 
-        path: 'provider/orders', 
-        loadChildren: () => import('./features/provider-orders/provider-orders.module').then(m => m.ProviderOrdersModule) 
-      },
+      // Manual order creation was removed in v2 (quotes replace it); old links land on the provider's order list.
+      { path: 'provider/orders', redirectTo: 'provider/search-orders', pathMatch: 'full' },
       { 
         path: 'provider/search-orders', 
         loadChildren: () => import('./features/provider-search-orders/provider-search-orders.module').then(m => m.ProviderSearchOrdersModule) 
