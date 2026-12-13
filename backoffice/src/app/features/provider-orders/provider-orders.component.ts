@@ -1,13 +1,61 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import {
-  ProductDto, ProductVariantDto, PrimaryAttributeDto, ProviderCategoryDto, SubCategoryDto, SpecialityDto,
+  ProductCardDto, ProductVariantDto as CatalogVariantDto, ProviderCategoryDto, SubCategoryDto, SpecialityDto,
   CreateOrderRequest, CreateOrderDetailRequest
 } from '../../core/models';
 import {
   ProductService, ProductVariantService, ProviderCategoryService, SubCategoryService,
   SpecialityService, OrderService, RoleService
 } from '../../core/services';
-import { ProductPaginatedResult } from '../../core/services/product.service';
+
+/**
+ * Product and variant shapes the manual order flow reads. This screen is replaced by quotes (B5 removes it),
+ * so they are adapted here from the v2 catalog instead of being kept in the shared models.
+ */
+export interface ProductDto {
+  id: string;
+  name: string;
+  brand: string;
+  sku: string;
+  priceSale: number;
+  stock: number;
+  productImg: string[];
+  hasVariations: boolean;
+  primaryAttributes: { name: string; options: string[] }[] | null;
+}
+
+export interface ProductVariantDto {
+  id: string;
+  sku: string;
+  primarySelection: Record<string, string>;
+  priceSale: number;
+  stock: number;
+}
+
+/** Every v2 product is listed as "with variations": a simple product just has its single default variant. */
+function toOrderProduct(card: ProductCardDto): ProductDto {
+  return {
+    id: String(card.id),
+    name: card.name,
+    brand: card.brand?.name ?? '',
+    sku: '',
+    priceSale: card.minPriceSale ?? 0,
+    stock: 0,
+    productImg: card.thumbnailUrl ? [card.thumbnailUrl] : [],
+    hasVariations: true,
+    primaryAttributes: null
+  };
+}
+
+function toOrderVariant(variant: CatalogVariantDto): ProductVariantDto {
+  return {
+    id: String(variant.id),
+    sku: variant.sku,
+    primarySelection: {},
+    priceSale: variant.priceSale ?? 0,
+    stock: variant.stock
+  };
+}
 
 export interface OrderItem {
   product: ProductDto;
@@ -173,16 +221,13 @@ export class ProviderOrdersComponent implements OnInit {
   loadProducts(): void {
     this.loadingProducts = true;
     this.hasSearched = true;
-    this.productService.getAll(
-      this.providerId, this.selectedSpecialityId!, this.productPage, this.productPageSize
-    ).subscribe({
-      next: (res) => {
-        if (res.success && res.data) {
-          this.products = res.data.items;
-          this.productPage = res.data.pageNumber;
-          this.productTotalPages = res.data.totalPages;
-          this.productTotalCount = res.data.totalCount;
-        }
+    // v2 listings are keyset paged without a total: one page of up to 50 products is enough for this flow.
+    this.productService.listMine({ specialityId: this.selectedSpecialityId, limit: 50 }).subscribe({
+      next: (page) => {
+        this.products = page.items.map(toOrderProduct);
+        this.productPage = 1;
+        this.productTotalPages = 1;
+        this.productTotalCount = this.products.length;
         this.loadingProducts = false;
         this.cdr.detectChanges();
       },
@@ -249,14 +294,10 @@ export class ProviderOrdersComponent implements OnInit {
   loadProductVariants(): void {
     if (!this.selectedProduct) return;
     this.loadingVariants = true;
-    const filters = Object.keys(this.variantFilters).length > 0 ?
-      Object.fromEntries(Object.entries(this.variantFilters).filter(([_, v]) => v)) : undefined;
 
-    this.productVariantService.getByProductId(this.selectedProduct.id, 1, 50, filters).subscribe({
-      next: (res) => {
-        if (res.success && res.data) {
-          this.productVariants = res.data.items;
-        }
+    this.productVariantService.list(Number(this.selectedProduct.id)).subscribe({
+      next: (variants) => {
+        this.productVariants = variants.filter(v => v.status === 'active').map(toOrderVariant);
         this.loadingVariants = false;
         this.cdr.detectChanges();
       },

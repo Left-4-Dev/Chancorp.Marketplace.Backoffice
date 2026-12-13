@@ -7,7 +7,8 @@ import { ReviewService } from '../../core/services/review.service';
 
 interface MetricCard {
   title: string;
-  value: number | null;
+  /** A string when the count is capped (e.g. `100+`). */
+  value: number | string | null;
   icon: string;
   color: string;
   loading: boolean;
@@ -106,9 +107,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }
     });
 
-    this.productService.getAll(providerId, 0, 1, 1).subscribe({
-      next: (res) => {
-        this.metrics[1] = { ...this.metrics[1], value: res.data?.totalCount ?? 0, loading: false };
+    // v2 listings are keyset paged without a total: count one page and mark it as capped when more remain.
+    this.productService.listMine({ limit: 100 }).subscribe({
+      next: (page) => {
+        const count = page.items.length;
+        this.metrics[1] = { ...this.metrics[1], value: page.nextCursor === null ? count : `${count}+`, loading: false };
         this.checkAllLoaded();
       },
       error: () => {
