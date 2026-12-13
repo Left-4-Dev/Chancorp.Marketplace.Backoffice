@@ -76,7 +76,7 @@
         </div>
 
         <!-- Pedidos por proveedor -->
-        <div class="part-card" *ngFor="let part of order.providerOrders">
+        <div class="part-card" *ngFor="let part of order.providerOrders; trackBy: trackPart">
           <div class="part-header">
             <div class="part-title">
               <span class="material-icons">storefront</span>
@@ -170,7 +170,7 @@
               <span>Intereses: <strong>{{ plan.interestAmount | number:'1.2-2' }}</strong></span>
               <span>Total: <strong>{{ plan.totalAmount | number:'1.2-2' }}</strong></span>
               <span>Cuota: <strong>{{ plan.installmentAmount | number:'1.2-2' }}</strong></span>
-              <span>Estado: <span class="status-badge" [ngClass]="statusClass(plan.status)">{{ installmentStatusLabel(plan.status) }}</span></span>
+              <span>Estado: <span class="status-badge" [ngClass]="statusClass(plan.status)">{{ planStatusLabel(plan.status) }}</span></span>
             </div>
             <div class="table-scroll">
               <table class="details-table">

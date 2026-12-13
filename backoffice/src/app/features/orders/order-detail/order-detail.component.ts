@@ -13,6 +13,7 @@ import { OrderService } from '../../../core/services';
 import { getErrorMessage } from '../../../core/utils/http-error';
 import {
   ACTION_TEXT,
+  CREDIT_PLAN_STATUS_LABELS,
   FREQUENCY_LABELS,
   INSTALLMENT_STATUS_LABELS,
   labelOf,
@@ -134,6 +135,11 @@ export class OrderDetailComponent implements OnInit {
     this.expandedInstallmentId = this.expandedInstallmentId === installment.id ? null : installment.id;
   }
 
+  /** Keeps each provider part (and the installment panel inside it, with its messages) alive across order reloads. */
+  trackPart(_: number, part: ProviderOrderDto): number {
+    return part.id;
+  }
+
   /** Keeps the open panel alive when a reload replaces the installment objects. */
   trackInstallment(_: number, installment: CreditInstallmentDto): number {
     return installment.id;
@@ -162,6 +168,10 @@ export class OrderDetailComponent implements OnInit {
 
   paymentMethodLabel(code: string): string {
     return labelOf(PAYMENT_METHOD_LABELS, code);
+  }
+
+  planStatusLabel(status: string): string {
+    return labelOf(CREDIT_PLAN_STATUS_LABELS, status);
   }
 
   installmentStatusLabel(status: string): string {

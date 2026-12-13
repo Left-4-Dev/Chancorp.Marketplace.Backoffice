@@ -45,6 +45,13 @@ export const INSTALLMENT_STATUS_LABELS: Record<string, string> = {
   paid: 'Pagada'
 };
 
+export const CREDIT_PLAN_STATUS_LABELS: Record<string, string> = {
+  active: 'Vigente',
+  overdue: 'Vencido',
+  paid: 'Pagado',
+  cancelled: 'Cancelado'
+};
+
 export const FREQUENCY_LABELS: Record<string, string> = {
   monthly: 'Mensual',
   biweekly: 'Quincenal'
