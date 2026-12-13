@@ -1,0 +1,151 @@
+<form (ngSubmit)="submit()" novalidate>
+  <div class="error-message" *ngIf="submitError">
+    <span class="material-icons">error</span>
+    {{ submitError }}
+    <button type="button" class="close-btn" (click)="submitError = ''">
+      <span class="material-icons">close</span>
+    </button>
+  </div>
+
+  <p class="hint" *ngIf="previousVersion">
+    Ya enviaste la versión {{ previousVersion }}. Se precargaron sus valores; al enviar se crea la versión {{ previousVersion + 1 }} y
+    reemplaza a la anterior. Indica una nueva fecha de validez.
+  </p>
+
+  <!-- Precios -->
+  <label class="check">
+    <input type="checkbox" name="pricesIncludeTax" [(ngModel)]="model.pricesIncludeTax" (ngModelChange)="onChange()">
+    Los precios incluyen IGV
+  </label>
+
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="num">Cantidad</th>
+          <th class="num">Precio unitario ({{ model.pricesIncludeTax ? 'con' : 'sin' }} IGV)</th>
+          <th class="num">Total línea (estimado)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let item of quote.items; let i = index">
+          <td>
+            {{ item.productName || 'Variante #' + item.variantId }}
+            <div class="muted" *ngIf="item.variantLabel">{{ item.variantLabel }}</div>
+          </td>
+          <td class="num">{{ item.quantity }}</td>
+          <td class="num">
+            <input type="number" step="0.01" min="0" placeholder="0.00" [name]="'price' + i" [(ngModel)]="model.prices[i]"
+                   (ngModelChange)="onChange()" [class.invalid]="err('price' + i)" [attr.aria-label]="'Precio unitario de ' + (item.productName || item.variantId)">
+            <div class="field-error" *ngIf="err('price' + i) as message">{{ message }}</div>
+          </td>
+          <td class="num">{{ lineTotal(i) !== null ? (lineTotal(i) | number:'1.2-2') + ' ' + quote.currencyCode : '—' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Envío y validez -->
+  <div class="grid">
+    <div class="field">
+      <label for="qp-shipping">Costo de envío ({{ quote.currencyCode }})</label>
+      <input id="qp-shipping" type="number" step="0.01" min="0" name="shippingTotal" [(ngModel)]="model.shippingTotal"
+             (ngModelChange)="onChange()" [class.invalid]="err('shippingTotal')">
+      <div class="field-error" *ngIf="err('shippingTotal') as message">{{ message }} (0 si el envío es gratis)</div>
+    </div>
+    <div class="field">
+      <label for="qp-valid">Propuesta válida hasta</label>
+      <input id="qp-valid" type="date" [min]="today" name="validUntil" [(ngModel)]="model.validUntil"
+             (ngModelChange)="onChange()" [class.invalid]="err('validUntil')">
+      <div class="field-error" *ngIf="err('validUntil') as message">{{ message }}</div>
+    </div>
+  </div>
+
+  <!-- Forma de pago -->
+  <div class="field">
+    <label>Forma de pago</label>
+    <div class="radios">
+      <label class="check" *ngFor="let option of paymentOptions">
+        <input type="radio" name="paymentType" [value]="option.value" [(ngModel)]="model.paymentType" (ngModelChange)="onChange()">
+        {{ option.label }}
+      </label>
+    </div>
+  </div>
+
+  <div class="grid" *ngIf="isCredit">
+    <div class="field">
+      <label for="qp-count">Cantidad de cuotas (2 a 36)</label>
+      <input id="qp-count" type="number" step="1" min="2" max="36" name="installmentsCount" [(ngModel)]="model.installmentsCount"
+             (ngModelChange)="onChange()" [class.invalid]="err('installmentsCount')">
+      <div class="field-error" *ngIf="err('installmentsCount') as message">{{ message }}</div>
+    </div>
+    <div class="field">
+      <label for="qp-frequency">Frecuencia</label>
+      <select id="qp-frequency" name="frequency" [(ngModel)]="model.frequency" (ngModelChange)="onChange()">
+        <option *ngFor="let option of frequencyOptions" [value]="option.value">{{ option.label }}</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="qp-interest">Interés por periodo (%)</label>
+      <input id="qp-interest" type="number" step="0.01" min="0" max="100" name="interestRatePercent" [(ngModel)]="model.interestRatePercent"
+             (ngModelChange)="onChange()" [class.invalid]="err('interestRatePercent')">
+      <div class="field-error" *ngIf="err('interestRatePercent') as message">{{ message }}</div>
+    </div>
+    <div class="field">
+      <label for="qp-first">Fecha de la primera cuota</label>
+      <input id="qp-first" type="date" [min]="model.validUntil || today" name="firstDueDate" [(ngModel)]="model.firstDueDate"
+             (ngModelChange)="onChange()" [class.invalid]="err('firstDueDate')">
+      <div class="field-error" *ngIf="err('firstDueDate') as message">{{ message }}</div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="qp-message">Mensaje para el cliente (opcional)</label>
+    <textarea id="qp-message" rows="3" maxlength="1000" name="message" [(ngModel)]="model.message" (ngModelChange)="onChange()" placeholder="Condiciones, plazos de entrega, observaciones..."></textarea>
+  </div>
+
+  <!-- Resumen estimado -->
+  <div class="summary">
+    <h4>Resumen estimado</h4>
+    <ng-container *ngIf="preview; else noPreview">
+      <dl>
+        <div><dt>Subtotal (sin IGV)</dt><dd>{{ preview.subtotal | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+        <div><dt>IGV ({{ (taxRate ?? 0) * 100 | number:'1.0-2' }}%)</dt><dd>{{ preview.taxTotal | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+        <div><dt>Envío</dt><dd>{{ model.shippingTotal | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+        <div class="grand"><dt>Total</dt><dd>{{ preview.total | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+        <ng-container *ngIf="creditPreview as credit">
+          <div><dt>Interés total</dt><dd>{{ credit.interest | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+          <div class="grand"><dt>Total con interés</dt><dd>{{ credit.totalWithInterest | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+        </ng-container>
+      </dl>
+
+      <table class="data-table schedule" *ngIf="creditPreview as credit">
+        <thead>
+          <tr><th>Cuota</th><th>Vencimiento</th><th class="num">Monto</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let installment of credit.installments">
+            <td>{{ installment.number }} de {{ credit.installments.length }}</td>
+            <td>{{ installment.dueDate | date:'dd/MM/yyyy' }}</td>
+            <td class="num">{{ installment.amount | number:'1.2-2' }} {{ quote.currencyCode }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </ng-container>
+    <ng-template #noPreview>
+      <p class="muted">
+        {{ taxRate === null ? 'No se pudo estimar el IGV. ' : 'Completa los precios y el envío para ver el estimado. ' }}
+        El total definitivo lo calcula el sistema al enviar.
+      </p>
+    </ng-template>
+    <p class="muted">Es solo una referencia: al enviar se muestra el cálculo oficial del sistema.</p>
+  </div>
+
+  <div class="actions">
+    <button type="submit" class="btn-primary" [disabled]="submitting">
+      <span class="material-icons">send</span>
+      {{ submitting ? 'Enviando...' : (previousVersion ? 'Enviar nueva versión' : 'Enviar propuesta') }}
+    </button>
+  </div>
+</form>

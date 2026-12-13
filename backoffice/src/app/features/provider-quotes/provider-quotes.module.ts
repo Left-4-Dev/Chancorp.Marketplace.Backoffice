@@ -5,6 +5,7 @@ import { RouterModule, Routes } from '@angular/router';
 import { RoleGuard } from '../../core/guards/role.guard';
 import { ProviderQuotesComponent } from './provider-quotes.component';
 import { QuoteDetailComponent } from './quote-detail/quote-detail.component';
+import { QuoteProposalFormComponent } from './quote-proposal-form/quote-proposal-form.component';
 
 const routes: Routes = [
   { path: '', component: ProviderQuotesComponent, canActivate: [RoleGuard], data: { role: 'provider' } },
@@ -14,7 +15,8 @@ const routes: Routes = [
 @NgModule({
   declarations: [
     ProviderQuotesComponent,
-    QuoteDetailComponent
+    QuoteDetailComponent,
+    QuoteProposalFormComponent
   ],
   imports: [
     CommonModule,

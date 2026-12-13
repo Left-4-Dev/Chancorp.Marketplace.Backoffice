@@ -21,6 +21,14 @@
     </button>
   </div>
 
+  <div class="success-message" *ngIf="success">
+    <span class="material-icons">check_circle</span>
+    {{ success }}
+    <button class="close-btn" (click)="success = ''">
+      <span class="material-icons">close</span>
+    </button>
+  </div>
+
   <div class="loading-box" *ngIf="loading && !quote">
     <div class="spinner"></div>
     <span>Cargando...</span>
@@ -67,7 +75,30 @@
       </table>
     </div>
 
-    <!-- QUOTE-ACTIONS -->
+    <div class="card" *ngIf="canAnswer">
+      <div class="card-head">
+        <h3>{{ quote.currentVersion ? 'Enviar una nueva versión de la propuesta' : 'Responder con una propuesta' }}</h3>
+        <button type="button" class="btn-danger" *ngIf="!declining" (click)="openDecline()">
+          <span class="material-icons">block</span>
+          Declinar cotización
+        </button>
+      </div>
+
+      <div class="decline-panel" *ngIf="declining">
+        <label for="decline-reason">Motivo (opcional, máximo 300 caracteres)</label>
+        <textarea id="decline-reason" rows="3" maxlength="300" [(ngModel)]="declineReason"
+                  placeholder="Ej.: No contamos con stock para esa cantidad"></textarea>
+        <p class="muted">Al declinar, la cotización se cierra y el cliente recibe el motivo. No se puede deshacer.</p>
+        <div class="decline-actions">
+          <button type="button" class="btn-secondary" [disabled]="declineSubmitting" (click)="declining = false">Cancelar</button>
+          <button type="button" class="btn-danger" [disabled]="declineSubmitting" (click)="confirmDecline()">
+            {{ declineSubmitting ? 'Declinando...' : 'Confirmar y declinar' }}
+          </button>
+        </div>
+      </div>
+
+      <app-quote-proposal-form [quote]="quote" (sent)="onProposalSent($event)" (stale)="onStale($event)"></app-quote-proposal-form>
+    </div>
 
     <div class="card">
       <h3>Historial de propuestas</h3>

@@ -1,0 +1,90 @@
+@use '../quote-common';
+
+@include quote-common.base;
+
+.hint {
+  background: #EDE9FE;
+  color: #4C3F75;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+  margin: 0 0 1rem 0;
+}
+
+.table-wrapper { overflow-x: auto; margin-bottom: 1rem; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+
+  > label { font-size: 0.8rem; font-weight: 600; color: #4B5563; text-transform: uppercase; letter-spacing: 0.3px; }
+}
+
+input[type='number'], input[type='date'], select, textarea {
+  padding: 0.65rem 0.9rem;
+  border: 1.5px solid #E5E7EB;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  color: #2D2D2D;
+  background: #FAFBFC;
+  outline: none;
+  font-family: inherit;
+
+  &:focus { border-color: #5B4B8A; background: #fff; box-shadow: 0 0 0 3px rgba(91, 75, 138, 0.1); }
+  &.invalid { border-color: #DC2626; background: #FEF2F2; }
+}
+
+td input[type='number'] { width: 140px; text-align: right; }
+textarea { resize: vertical; }
+
+.field-error { font-size: 0.75rem; color: #DC2626; text-align: left; margin-top: 0.25rem; }
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #2D2D2D;
+  margin-bottom: 1rem;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+
+.radios { display: flex; gap: 1.5rem; }
+.radios .check { margin-bottom: 0; }
+
+.summary {
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin: 0.5rem 0 1.25rem 0;
+
+  h4 { margin: 0 0 0.75rem 0; font-size: 0.95rem; color: #2D2D2D; }
+  .muted { margin: 0.5rem 0 0 0; }
+}
+
+dl {
+  margin: 0;
+  max-width: 420px;
+
+  div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; font-size: 0.875rem; }
+  dt { color: #6B7280; }
+  dd { margin: 0; font-weight: 500; color: #2D2D2D; }
+  .grand { border-top: 1px solid #E5E7EB; margin-top: 0.3rem; padding-top: 0.5rem; dd { color: #059669; font-weight: 700; } }
+}
+
+.schedule { max-width: 520px; margin-top: 0.75rem; }
+
+.actions { display: flex; justify-content: flex-end; }

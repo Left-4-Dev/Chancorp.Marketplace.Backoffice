@@ -106,3 +106,39 @@ export interface QuoteViewDto {
   items: QuoteItemDto[];
   proposals: QuoteProposalDto[];
 }
+
+/** One priced line of a proposal request. */
+export interface QuoteProposalItemRequest {
+  quoteItemId: number;
+  /** One unit; tax-excluded unless the request sets `pricesIncludeTax`. At most 2 decimals. */
+  unitPrice: number;
+}
+
+/**
+ * Body of `POST api/quotes/{id}/proposals`. Every item of the quote is priced exactly once.
+ * The credit fields are sent only for `paymentType: 'credit'` (a 400 for cash). Each call adds the next version.
+ */
+export interface QuoteProposalRequest {
+  items: QuoteProposalItemRequest[];
+  shippingTotal: number;
+  /** Last day the proposal can be accepted (`yyyy-MM-dd`, today in Lima or later). */
+  validUntil: string;
+  paymentType: QuotePaymentType;
+  /** The typed unit prices already include tax (stored net). Default false. */
+  pricesIncludeTax?: boolean;
+  /** 2..36. */
+  installmentsCount?: number;
+  frequency?: QuoteFrequency;
+  /** 0..100, per installment period. */
+  interestRatePercent?: number;
+  /** After today in Lima and on or after `validUntil`. */
+  firstDueDate?: string;
+  /** At most 1000 characters. */
+  message?: string;
+}
+
+/** Body of `POST api/quotes/{id}/decline`. */
+export interface QuoteDeclineRequest {
+  /** At most 300 characters. */
+  reason?: string;
+}
