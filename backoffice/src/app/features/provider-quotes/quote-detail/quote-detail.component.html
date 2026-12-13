@@ -44,7 +44,7 @@
       <p class="line" *ngIf="quote.closeReason"><strong>Motivo:</strong> {{ quote.closeReason }}</p>
       <p class="line" *ngIf="quote.orderId">
         La propuesta fue aceptada y se generó el pedido
-        <a [routerLink]="ordersLink">#{{ quote.orderId }}</a>.
+        <a [routerLink]="ordersLink">{{ quote.orderNumber || ('#' + quote.orderId) }}</a>.
       </p>
     </div>
 

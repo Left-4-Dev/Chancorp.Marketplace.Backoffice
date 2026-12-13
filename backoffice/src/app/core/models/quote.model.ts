@@ -110,6 +110,8 @@ export interface QuoteViewDto {
   closeReason: string | null;
   acceptedProposalId: number | null;
   orderId: number | null;
+  /** Number of the generated order (CH-000061); absent on older API responses. */
+  orderNumber?: string | null;
   currentVersion: number | null;
   createdAt: string;
   closedAt: string | null;
