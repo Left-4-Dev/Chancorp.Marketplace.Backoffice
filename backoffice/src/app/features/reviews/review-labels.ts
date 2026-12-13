@@ -11,6 +11,13 @@ export const REVIEW_STATUS_OPTIONS: { value: ReviewModerationStatus; label: stri
   Object.keys(REVIEW_STATUS_LABELS) as ReviewModerationStatus[]
 ).map(value => ({ value, label: REVIEW_STATUS_LABELS[value] }));
 
+/** Status choices of the "Comentarios" list: only reviews already moderated (pending ones live in the queue). */
+export const MODERATED_STATUS_OPTIONS: { value: 'moderated' | 'approved' | 'rejected'; label: string }[] = [
+  { value: 'moderated', label: 'Todas (aprobadas y rechazadas)' },
+  { value: 'approved', label: REVIEW_STATUS_LABELS.approved },
+  { value: 'rejected', label: REVIEW_STATUS_LABELS.rejected }
+];
+
 export function reviewStatusLabel(status: string): string {
   return (REVIEW_STATUS_LABELS as Record<string, string>)[status] ?? status;
 }

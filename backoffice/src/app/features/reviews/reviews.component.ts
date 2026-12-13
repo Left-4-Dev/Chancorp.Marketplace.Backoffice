@@ -1,16 +1,17 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { ProviderListItemDto, ReviewCardDto, ReviewModerationStatus } from '../../core/models';
+import { ProviderListItemDto, ReviewCardDto, ReviewStatusFilter } from '../../core/models';
 import { ProviderService, ReviewService } from '../../core/services';
 import { getErrorMessage } from '../../core/utils/http-error';
-import { RATING_STARS, REVIEW_STATUS_OPTIONS, reviewStatusClass, reviewStatusLabel } from './review-labels';
+import { MODERATED_STATUS_OPTIONS, RATING_STARS, REVIEW_STATUS_OPTIONS, reviewStatusClass, reviewStatusLabel } from './review-labels';
 
 /** Rows requested per keyset page. */
 const PAGE_LIMIT = 20;
 
 /**
  * Admin review moderation (`GET api/reviews`): one screen for the pending queue and the full list.
- * The route data `initialStatus` picks the starting status filter (`pending` for the queue, empty for every status).
+ * The route data `initialStatus` picks the starting status filter: `pending` for the queue; otherwise "Comentarios" lists only
+ * moderated reviews (`moderated` = approved or rejected), so a pending review shows only in the queue.
  */
 @Component({
   selector: 'app-reviews',
@@ -32,9 +33,8 @@ export class ReviewsComponent implements OnInit {
   loadingProviders = false;
   selectedProviderId: number | null = null;
   productIdFilter: number | null = null;
-  statusFilter: ReviewModerationStatus | '' = '';
+  statusFilter: ReviewStatusFilter = '';
 
-  readonly statusOptions = REVIEW_STATUS_OPTIONS;
   readonly stars = RATING_STARS;
   readonly statusClass = reviewStatusClass;
   readonly statusLabel = reviewStatusLabel;
@@ -43,7 +43,7 @@ export class ReviewsComponent implements OnInit {
   processingId: number | null = null;
 
   /** Status the screen starts with and "Limpiar" goes back to. */
-  private initialStatus: ReviewModerationStatus | '' = '';
+  private initialStatus: ReviewStatusFilter = 'moderated';
   /** Ignores the answers of requests that a newer search already replaced. */
   private generation = 0;
 
@@ -58,13 +58,18 @@ export class ReviewsComponent implements OnInit {
     return this.initialStatus === 'pending';
   }
 
+  /** The queue offers every status (and "Todos"); "Comentarios" offers only moderated ones. */
+  get statusOptions(): { value: string; label: string }[] {
+    return this.isQueue ? REVIEW_STATUS_OPTIONS : MODERATED_STATUS_OPTIONS;
+  }
+
   ngOnInit(): void {
     // `data` of the lazy parent route is inherited by the module's empty-path route; read the whole chain to be safe.
     const fromRoute = this.route.snapshot.pathFromRoot
       .map(snapshot => snapshot.data['initialStatus'])
       .filter(value => value !== undefined)
       .pop();
-    this.initialStatus = fromRoute === 'pending' ? 'pending' : '';
+    this.initialStatus = fromRoute === 'pending' ? 'pending' : 'moderated';
     this.statusFilter = this.initialStatus;
 
     this.loadProviders();
@@ -190,7 +195,8 @@ export class ReviewsComponent implements OnInit {
       next: (result) => {
         this.processingId = null;
         const moderatedAt = new Date().toISOString();
-        const matchesFilter = !this.statusFilter || result.moderationStatus === this.statusFilter;
+        const matchesFilter = !this.statusFilter
+          || (this.statusFilter === 'moderated' ? result.moderationStatus !== 'pending' : result.moderationStatus === this.statusFilter);
         this.reviews = matchesFilter
           ? this.reviews.map(item =>
               item.id === review.id ? { ...item, moderationStatus: result.moderationStatus, moderatedAt } : item)

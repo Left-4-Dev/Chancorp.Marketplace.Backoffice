@@ -5,7 +5,7 @@
       <p>
         {{ isQueue
           ? 'Aprueba o rechaza las reviews de productos; cambia el estado para ver también las ya moderadas'
-          : 'Todas las reviews de productos, en cualquier estado; puedes aprobarlas o rechazarlas' }}
+          : 'Reviews ya moderadas (aprobadas o rechazadas); las pendientes están en Pendiente de Aprobación' }}
       </p>
     </div>
   </div>
@@ -29,7 +29,7 @@
       <div class="filter-group">
         <label>Estado</label>
         <select [(ngModel)]="statusFilter">
-          <option value="">Todos</option>
+          <option value="" *ngIf="isQueue">Todos</option>
           <option *ngFor="let option of statusOptions" [value]="option.value">{{ option.label }}</option>
         </select>
       </div>

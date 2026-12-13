@@ -21,9 +21,12 @@ export interface ReviewCardDto {
   moderatedAt: string | null;
 }
 
+/** Status filter of the review lists: one status, `moderated` (approved or rejected) or '' for every status. */
+export type ReviewStatusFilter = ReviewModerationStatus | 'moderated' | '';
+
 /** Filters of the admin review list. `after` is the opaque `nextCursor` of the previous page. */
 export interface ReviewListQuery {
-  status?: ReviewModerationStatus | '';
+  status?: ReviewStatusFilter;
   productId?: number | null;
   providerId?: number | null;
   after?: string | number | null;
