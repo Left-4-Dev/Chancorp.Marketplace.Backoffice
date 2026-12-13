@@ -71,6 +71,10 @@ const routes: Routes = [
         path: 'provider/search-orders', 
         loadChildren: () => import('./features/provider-search-orders/provider-search-orders.module').then(m => m.ProviderSearchOrdersModule) 
       },
+      { 
+        path: 'provider/credit-offers', 
+        loadChildren: () => import('./features/provider-credit-offers/provider-credit-offers.module').then(m => m.ProviderCreditOffersModule) 
+      },
       // Providers can no longer moderate (they report reviews); old links land on the review list.
       { path: 'provider/pending-reviews', redirectTo: 'provider/reviews', pathMatch: 'full' },
       { 

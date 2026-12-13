@@ -13,3 +13,4 @@ export * from './role.service';
 export * from './clerk.service';
 export * from './auth.service';
 export * from './notification.service';
+export * from './credit-offer.service';
