@@ -1,0 +1,725 @@
+<!-- Modal Crear/Editar Producto -->
+<div class="modal-overlay" (click)="close()">
+  <div class="modal modal-lg" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ isEditing ? 'Editar Producto' : 'Nuevo Producto' }}</h3>
+      <button class="close-btn" (click)="close()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="error-message" *ngIf="error">
+        <span class="material-icons">error</span>
+        {{ error }}
+      </div>
+      <div class="notice" *ngIf="notice">
+        <span class="material-icons">check_circle</span>
+        {{ notice }}
+      </div>
+      <div class="loading-inline" *ngIf="loading">
+        <div class="spinner-small"></div>
+        <span>Cargando producto...</span>
+      </div>
+
+      <ng-container *ngIf="!loading && (product || !productId)">
+        <!-- Estado (solo producto existente) -->
+        <div class="status-bar" *ngIf="product">
+          <span class="status-chip" [ngClass]="'s-' + product.status">{{ statusLabels[product.status] }}</span>
+          <span class="status-hint">#{{ product.id }} · {{ product.productType === 'simple' ? 'Producto simple' : 'Producto con variantes' }}</span>
+          <div class="status-actions">
+            <button *ngFor="let action of actions" class="btn-secondary btn-sm" [class.danger]="action.danger"
+                    [disabled]="statusBusy" (click)="requestStatus(action)">
+              <span class="material-icons">{{ action.icon }}</span>
+              {{ action.label }}
+            </button>
+          </div>
+        </div>
+        <div class="status-confirm" *ngIf="pendingStatus">
+          <span>¿{{ pendingStatus.label }} este producto? Dejará de mostrarse en la tienda.</span>
+          <button class="btn-danger btn-sm" (click)="changeStatus(pendingStatus)">Confirmar</button>
+          <button class="btn-secondary btn-sm" (click)="cancelStatus()">Cancelar</button>
+        </div>
+
+        <!-- Clasificación -->
+        <div class="form-section">
+          <h4 class="section-title">
+            <span class="material-icons">category</span>
+            Clasificación
+          </h4>
+          <div class="error-message" *ngIf="cascade.error">
+            <span class="material-icons">error</span>
+            {{ cascade.error }}
+          </div>
+          <div class="form-grid">
+            <div class="form-group full-width" *ngIf="isAdmin">
+              <label>Proveedor *</label>
+              <select [(ngModel)]="form.providerId" (ngModelChange)="onProviderChange()" [disabled]="isEditing">
+                <option [ngValue]="null">-- Seleccione --</option>
+                <option *ngFor="let p of providers" [ngValue]="p.id">{{ p.tradeName || p.legalName }}</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Categoría *</label>
+              <select [(ngModel)]="cascade.categoryId" (ngModelChange)="cascade.onCategoryChange()"
+                      [disabled]="cascade.loadingCategories || (isAdmin && !form.providerId)">
+                <option [ngValue]="null">{{ cascade.loadingCategories ? 'Cargando...' : '-- Seleccione --' }}</option>
+                <option *ngFor="let c of cascade.categories" [ngValue]="c.id">{{ c.name }}</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Subcategoría *</label>
+              <select [(ngModel)]="cascade.subcategoryId" (ngModelChange)="cascade.onSubcategoryChange()"
+                      [disabled]="!cascade.categoryId || cascade.loadingSubcategories">
+                <option [ngValue]="null">{{ cascade.loadingSubcategories ? 'Cargando...' : '-- Seleccione --' }}</option>
+                <option *ngFor="let s of cascade.subcategories" [ngValue]="s.id">{{ s.name }}</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Especialidad *</label>
+              <select [(ngModel)]="cascade.specialityId" [disabled]="!cascade.subcategoryId || cascade.loadingSpecialities">
+                <option [ngValue]="null">{{ cascade.loadingSpecialities ? 'Cargando...' : '-- Seleccione --' }}</option>
+                <option *ngFor="let sp of cascade.specialities" [ngValue]="sp.id">{{ sp.name }}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Información general -->
+        <div class="form-section">
+          <h4 class="section-title">
+            <span class="material-icons">info</span>
+            Información General
+          </h4>
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Nombre *</label>
+              <input type="text" [(ngModel)]="form.name" maxlength="200" placeholder="Nombre del producto">
+            </div>
+            <div class="form-group">
+              <label>Slug (URL)</label>
+              <input type="text" [(ngModel)]="form.slug" maxlength="100" placeholder="Se genera del nombre si lo dejas vacío">
+            </div>
+            <div class="form-group">
+              <label>Marca</label>
+              <input type="text" [(ngModel)]="form.brandName" maxlength="100" list="brand-suggestions" placeholder="Marca del producto">
+              <datalist id="brand-suggestions">
+                <option *ngFor="let brand of brandSuggestions" [value]="brand"></option>
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label>País de Origen</label>
+              <select [(ngModel)]="form.countryOriginId">
+                <option [ngValue]="null">-- Sin especificar --</option>
+                <option *ngFor="let country of countries" [ngValue]="country.id">{{ country.name }}</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Garantía (meses)</label>
+              <input type="number" [(ngModel)]="form.warrantyMonths" placeholder="0" min="0">
+            </div>
+            <div class="form-group full-width">
+              <label>Descripción</label>
+              <textarea [(ngModel)]="form.description" placeholder="Descripción del producto" rows="3"></textarea>
+            </div>
+            <div class="form-group checkbox-row">
+              <label class="checkbox-label">
+                <input type="checkbox" [(ngModel)]="form.isNew">
+                <span>Es Nuevo</span>
+              </label>
+            </div>
+            <div class="form-group checkbox-row">
+              <label class="checkbox-label">
+                <input type="checkbox" [(ngModel)]="form.isUniqueOffer">
+                <span>Oferta Única</span>
+              </label>
+            </div>
+            <div class="form-group checkbox-row full-width">
+              <label class="checkbox-label">
+                <input type="checkbox" [(ngModel)]="form.showPrice">
+                <span>Mostrar precio (desmárcalo para vender solo con cotización)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tipo de producto -->
+        <div class="form-section" *ngIf="!isEditing">
+          <h4 class="section-title">
+            <span class="material-icons">settings</span>
+            Tipo de Producto
+          </h4>
+          <div class="product-type-selector">
+            <label class="type-option" [class.selected]="form.productType === 'simple'">
+              <input type="radio" value="simple" [(ngModel)]="form.productType" name="productType">
+              <span class="type-icon material-icons">inventory</span>
+              <span class="type-label">Producto Simple</span>
+              <span class="type-desc">Un solo precio y stock (se crea una variante oculta)</span>
+            </label>
+            <label class="type-option" [class.selected]="form.productType === 'variable'">
+              <input type="radio" value="variable" [(ngModel)]="form.productType" name="productType">
+              <span class="type-icon material-icons">view_list</span>
+              <span class="type-label">Producto con Variantes</span>
+              <span class="type-desc">Opciones (talla, color...) y una variante por combinación, cada una con su precio y stock</span>
+            </label>
+          </div>
+          <p class="section-hint" *ngIf="form.productType === 'variable'">
+            <span class="material-icons">info</span>
+            Primero se guarda el borrador; después podrás definir las opciones y crear las variantes.
+          </p>
+        </div>
+
+        <!-- Precios y stock (producto simple: variante por defecto) -->
+        <div class="form-section" *ngIf="isSimple">
+          <h4 class="section-title">
+            <span class="material-icons">attach_money</span>
+            Precios y Stock
+          </h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>SKU</label>
+              <input type="text" [(ngModel)]="form.sku" maxlength="64" [disabled]="isEditing" placeholder="Se genera si lo dejas vacío">
+            </div>
+            <div class="form-group">
+              <label>Moneda</label>
+              <input type="text" [(ngModel)]="form.currencyCode" maxlength="3" placeholder="PEN">
+            </div>
+            <div class="form-group">
+              <label>Precio Venta *</label>
+              <input type="number" [(ngModel)]="form.priceSale" placeholder="0.00" min="0" step="0.01">
+            </div>
+            <div class="form-group">
+              <label>Precio Costo</label>
+              <input type="number" [(ngModel)]="form.priceCost" placeholder="0.00" min="0" step="0.01">
+            </div>
+            <div class="form-group">
+              <label>Descuento (%)</label>
+              <input type="number" [(ngModel)]="form.discountPercent" placeholder="0" min="0" max="100" step="0.01">
+            </div>
+            <div class="form-group" *ngIf="!isEditing">
+              <label>Stock inicial</label>
+              <input type="number" [(ngModel)]="form.stock" placeholder="0" min="0" step="1">
+            </div>
+            <div class="form-group" *ngIf="isEditing && defaultVariant as variant">
+              <label>Stock actual</label>
+              <div class="stock-inline">
+                <span class="stock-badge" [class.low]="variant.stock < 10" [class.out]="variant.stock === 0">{{ variant.stock }}</span>
+                <button class="btn-secondary btn-sm" (click)="openStockModal(variant)">
+                  <span class="material-icons">sync_alt</span>
+                  Ajustar stock
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Especificaciones del producto -->
+        <div class="form-section">
+          <h4 class="section-title">
+            <span class="material-icons">description</span>
+            Atributos / Especificaciones
+          </h4>
+          <p class="section-hint">Especificaciones técnicas del producto como pares clave-valor.</p>
+
+          <div class="kv-table" *ngIf="specEntries.length > 0">
+            <div class="kv-header">
+              <span class="kv-col-key">Característica</span>
+              <span class="kv-col-value">Valor</span>
+              <span class="kv-col-action"></span>
+            </div>
+            <div class="kv-row" *ngFor="let entry of specEntries; let i = index; trackBy: trackByIndex">
+              <input type="text" class="kv-input" [(ngModel)]="entry.key" placeholder="Ej: Procesador, RAM, Pantalla...">
+              <input type="text" class="kv-input" [(ngModel)]="entry.value" placeholder="Ej: Intel i9, 32GB DDR5">
+              <button class="btn-icon-sm danger" (click)="removeSpec(i)" title="Eliminar">
+                <span class="material-icons">close</span>
+              </button>
+            </div>
+          </div>
+          <div class="empty-kv" *ngIf="specEntries.length === 0">
+            <span class="material-icons">info_outline</span>
+            <span>No hay especificaciones. Agrega una con el botón de abajo.</span>
+          </div>
+          <button class="btn-add-row" (click)="addSpec()">
+            <span class="material-icons">add</span>
+            Agregar Especificación
+          </button>
+        </div>
+
+        <!-- Opciones (producto con variantes, ya creado) -->
+        <div class="form-section" *ngIf="product && product.productType === 'variable'">
+          <h4 class="section-title">
+            <span class="material-icons">filter_alt</span>
+            Opciones
+          </h4>
+          <p class="section-hint">Define las opciones que distinguen las variantes (ej: Talla, Color). Una variante usa un valor de cada opción. No puedes quitar un valor usado por una variante ni agregar una opción nueva si ya hay variantes activas.</p>
+          <div class="error-message" *ngIf="optionsError">
+            <span class="material-icons">error</span>
+            {{ optionsError }}
+          </div>
+
+          <div class="primary-attributes-list" *ngIf="optionDrafts.length > 0">
+            <div class="primary-attr-card" *ngFor="let option of optionDrafts; let i = index; trackBy: trackByIndex">
+              <div class="attr-header">
+                <input type="text" class="attr-name-input" [(ngModel)]="option.name" placeholder="Nombre de la opción (ej: Talla)">
+                <button class="btn-icon-sm danger" (click)="removeOption(i)" title="Quitar opción">
+                  <span class="material-icons">delete</span>
+                </button>
+              </div>
+              <div class="attr-options">
+                <div class="option-chips">
+                  <span class="option-chip" *ngFor="let value of option.values; let vi = index; trackBy: trackByIndex">
+                    <input type="text" class="option-input" [(ngModel)]="option.values[vi]" placeholder="Valor">
+                    <button class="chip-remove-sm" (click)="removeOptionValue(i, vi)">
+                      <span class="material-icons">close</span>
+                    </button>
+                  </span>
+                </div>
+                <button class="btn-add-option" (click)="addOptionValue(i)">
+                  <span class="material-icons">add</span> Valor
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="empty-kv" *ngIf="optionDrafts.length === 0">
+            <span class="material-icons">info_outline</span>
+            <span>No hay opciones definidas. Agrega al menos una para poder crear variantes.</span>
+          </div>
+
+          <div class="variants-toolbar">
+            <button class="btn-add-row" (click)="addOption()">
+              <span class="material-icons">add</span>
+              Agregar Opción
+            </button>
+            <button class="btn-primary btn-sm" (click)="saveOptions()" [disabled]="savingOptions || !canSaveOptions()">
+              <span *ngIf="savingOptions" class="spinner-small"></span>
+              {{ savingOptions ? 'Guardando...' : 'Guardar opciones' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Variantes (producto ya creado) -->
+        <div class="form-section" *ngIf="product">
+          <h4 class="section-title">
+            <span class="material-icons">view_list</span>
+            {{ product.productType === 'simple' ? 'Variante por defecto' : 'Variantes' }}
+            <span class="variant-count" *ngIf="product.productType === 'variable'">({{ product.variants.length }})</span>
+          </h4>
+          <div class="error-message" *ngIf="variantsError">
+            <span class="material-icons">error</span>
+            {{ variantsError }}
+          </div>
+
+          <div class="variants-toolbar" *ngIf="product.productType === 'variable'">
+            <button class="btn-secondary btn-sm" (click)="openBulkModal()" [disabled]="!canAddVariants()">
+              <span class="material-icons">auto_awesome_motion</span>
+              Generar combinaciones
+            </button>
+            <button class="btn-primary btn-sm" (click)="openVariantModal('create')" [disabled]="!canAddVariants()">
+              <span class="material-icons">add</span>
+              Nueva Variante
+            </button>
+          </div>
+          <p class="section-hint" *ngIf="product.productType === 'variable' && !canAddVariants()">
+            Guarda al menos una opción con valores para poder crear variantes.
+          </p>
+
+          <div class="variants-table-wrapper" *ngIf="product.variants.length > 0">
+            <table class="data-table compact">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th *ngIf="product.productType === 'variable'">Combinación</th>
+                  <th>Precio Venta</th>
+                  <th>Costo</th>
+                  <th>Desc.</th>
+                  <th>Stock</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let variant of product.variants" [class.inactive-row]="variant.status === 'inactive'">
+                  <td><span class="sku-badge">{{ variant.sku }}</span></td>
+                  <td *ngIf="product.productType === 'variable'">
+                    <span class="selection-chip">{{ variantLabel(variant) }}</span>
+                  </td>
+                  <td>{{ variant.currencyCode }} {{ variant.priceSale | number:'1.2-2' }}</td>
+                  <td>{{ variant.priceCost !== null && variant.priceCost !== undefined ? (variant.priceCost | number:'1.2-2') : '—' }}</td>
+                  <td>{{ percent(variant.discountRate) }}%</td>
+                  <td>
+                    <span class="stock-badge" [class.low]="variant.stock < 10" [class.out]="variant.stock === 0">{{ variant.stock }}</span>
+                  </td>
+                  <td>
+                    <span class="status-badge" [class.active]="variant.status === 'active'" [class.inactive]="variant.status === 'inactive'">
+                      {{ variant.status === 'active' ? 'Activa' : 'Inactiva' }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="action-buttons">
+                      <button class="btn-action edit" (click)="openStockModal(variant)" title="Ajustar stock">
+                        <span class="material-icons">sync_alt</span>
+                      </button>
+                      <ng-container *ngIf="!variant.isDefault">
+                        <button class="btn-action edit" (click)="openVariantModal('edit', variant)" title="Editar">
+                          <span class="material-icons">edit</span>
+                        </button>
+                        <button class="btn-action delete" *ngIf="variant.status === 'active'" (click)="confirmDeactivate(variant)" title="Desactivar">
+                          <span class="material-icons">block</span>
+                        </button>
+                        <button class="btn-action edit" *ngIf="variant.status === 'inactive'" (click)="activateVariant(variant)" [disabled]="variantBusy" title="Activar">
+                          <span class="material-icons">check_circle</span>
+                        </button>
+                      </ng-container>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="empty-kv" *ngIf="product.variants.length === 0 && !loadingVariants">
+            <span class="material-icons">info_outline</span>
+            <span>No hay variantes aún. Usa "Nueva Variante" o "Generar combinaciones".</span>
+          </div>
+          <div class="loading-inline" *ngIf="loadingVariants">
+            <div class="spinner-small"></div>
+            <span>Cargando variantes...</span>
+          </div>
+        </div>
+
+        <!-- Media -->
+        <div class="form-section">
+          <h4 class="section-title">
+            <span class="material-icons">perm_media</span>
+            Media
+          </h4>
+
+          <p class="section-hint" *ngIf="!product">
+            <span class="material-icons">info</span>
+            Guarda el borrador para poder subir imágenes, videos y el catálogo PDF.
+          </p>
+
+          <ng-container *ngIf="product">
+            <div class="file-error" *ngIf="mediaError">
+              <span class="material-icons">warning</span>
+              {{ mediaError }}
+              <button class="close-file-error" (click)="mediaError = ''">
+                <span class="material-icons">close</span>
+              </button>
+            </div>
+
+            <div class="form-group full-width">
+              <label>Imágenes y videos (JPG, PNG, WebP hasta 5 MB; MP4, WebM hasta 50 MB)</label>
+
+              <div class="image-preview-grid" *ngIf="product.media.length > 0">
+                <div class="image-preview-item existing" *ngFor="let media of product.media; let i = index">
+                  <img *ngIf="media.mediaType === 'image'" [src]="media.url" alt="Imagen del producto" />
+                  <video *ngIf="media.mediaType === 'video'" [src]="media.url" muted preload="metadata"></video>
+                  <div class="image-info">
+                    #{{ i + 1 }} {{ media.mediaType === 'video' ? 'video' : 'imagen' }}
+                    <span *ngIf="media.variantId"> · {{ mediaVariantSku(media) }}</span>
+                  </div>
+                  <div class="media-actions">
+                    <button (click)="moveMedia(i, -1)" [disabled]="mediaBusy || i === 0" title="Mover antes">
+                      <span class="material-icons">arrow_back</span>
+                    </button>
+                    <button (click)="moveMedia(i, 1)" [disabled]="mediaBusy || i === product.media.length - 1" title="Mover después">
+                      <span class="material-icons">arrow_forward</span>
+                    </button>
+                    <button class="danger" (click)="confirmMediaDelete(media)" [disabled]="mediaBusy" title="Eliminar">
+                      <span class="material-icons">delete</span>
+                    </button>
+                  </div>
+                  <div class="media-confirm" *ngIf="pendingMediaDelete === media.id">
+                    <span>¿Eliminar?</span>
+                    <button class="danger" (click)="deleteMedia(media)">Sí</button>
+                    <button (click)="cancelMediaDelete()">No</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group" *ngIf="product.productType === 'variable' && product.variants.length > 0">
+                <label>Asociar los archivos nuevos a una variante (opcional)</label>
+                <select [(ngModel)]="mediaVariantId">
+                  <option [ngValue]="null">Sin variante (galería del producto)</option>
+                  <option *ngFor="let variant of product.variants" [ngValue]="variant.id">{{ variant.sku }} — {{ variantLabel(variant) }}</option>
+                </select>
+              </div>
+
+              <div class="drop-zone"
+                   [class.drag-over]="dragOverMedia"
+                   (dragover)="onDragOver($event)"
+                   (dragleave)="dragOverMedia = false"
+                   (drop)="onMediaDrop($event)">
+                <span class="material-icons drop-icon">add_photo_alternate</span>
+                <p>Arrastra archivos aquí o <label class="file-link">selecciona archivos
+                  <input type="file" [accept]="limits.IMAGE_ACCEPTED + ',' + limits.VIDEO_ACCEPTED" multiple
+                         [disabled]="mediaBusy" (change)="onMediaSelected($event)" hidden />
+                </label></p>
+                <span class="drop-hint" *ngIf="!uploadStatus">Se suben uno a uno y se agregan al final de la galería</span>
+                <span class="drop-hint" *ngIf="uploadStatus">{{ uploadStatus }}</span>
+              </div>
+            </div>
+
+            <div class="form-group full-width">
+              <label>Catálogo PDF (hasta 10 MB)</label>
+              <div class="existing-file-row" *ngIf="product.catalogPdfUrl">
+                <span class="material-icons">picture_as_pdf</span>
+                <a [href]="product.catalogPdfUrl" target="_blank" rel="noopener" class="existing-link">Catálogo actual</a>
+                <button class="remove-file-btn inline" (click)="removeCatalog()" [disabled]="uploadingPdf" title="Quitar">
+                  <span class="material-icons">close</span>
+                </button>
+              </div>
+              <div class="drop-zone small">
+                <span class="material-icons drop-icon">upload_file</span>
+                <p>
+                  <label class="file-link">{{ uploadingPdf ? 'Procesando...' : (product.catalogPdfUrl ? 'Reemplazar PDF' : 'Selecciona un PDF') }}
+                    <input type="file" [accept]="limits.CATALOG_ACCEPTED" [disabled]="uploadingPdf"
+                           (change)="onCatalogSelected($event)" hidden />
+                  </label>
+                </p>
+              </div>
+            </div>
+          </ng-container>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="close()" [disabled]="saving">{{ isEditing ? 'Cerrar' : 'Cancelar' }}</button>
+      <button class="btn-primary" (click)="saveProduct()" [disabled]="saving || loading || !canSave() || (!!productId && !product)">
+        <span *ngIf="saving" class="spinner-small"></span>
+        {{ saving ? 'Guardando...' : (isEditing ? 'Guardar Cambios' : 'Crear Borrador') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Crear/Editar Variante -->
+<div class="modal-overlay" *ngIf="showVariantModal && product" (click)="closeVariantModal()">
+  <div class="modal modal-md" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ variantModalMode === 'create' ? 'Nueva Variante' : 'Editar Variante' }}</h3>
+      <button class="close-btn" (click)="closeVariantModal()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="error-message" *ngIf="variantError">
+        <span class="material-icons">error</span>
+        {{ variantError }}
+      </div>
+
+      <div class="form-section">
+        <h4 class="section-title">
+          <span class="material-icons">filter_alt</span>
+          Combinación de opciones
+        </h4>
+        <ng-container *ngIf="variantModalMode === 'create'">
+          <p class="section-hint">Elige un valor de cada opción. La combinación no se puede cambiar después.</p>
+          <div class="form-grid">
+            <div class="form-group" *ngFor="let option of product.options">
+              <label>{{ option.name }} *</label>
+              <select [(ngModel)]="variantForm.selection[option.id]">
+                <option [ngValue]="null">-- Seleccione --</option>
+                <option *ngFor="let value of option.values" [ngValue]="value.id">{{ value.value }}</option>
+              </select>
+            </div>
+          </div>
+        </ng-container>
+        <p class="section-hint" *ngIf="variantModalMode === 'edit' && editingVariant">
+          {{ variantLabel(editingVariant) }} (no se puede cambiar; crea otra variante para otra combinación)
+        </p>
+      </div>
+
+      <div class="form-section">
+        <h4 class="section-title">
+          <span class="material-icons">attach_money</span>
+          Precio {{ variantModalMode === 'create' ? 'y Stock' : '' }}
+        </h4>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>SKU</label>
+            <input type="text" [(ngModel)]="variantForm.sku" maxlength="64" placeholder="Se genera si lo dejas vacío">
+          </div>
+          <div class="form-group">
+            <label>Moneda</label>
+            <input type="text" [(ngModel)]="variantForm.currencyCode" maxlength="3" placeholder="PEN">
+          </div>
+          <div class="form-group">
+            <label>Precio Venta *</label>
+            <input type="number" [(ngModel)]="variantForm.priceSale" placeholder="0.00" min="0" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Precio Costo</label>
+            <input type="number" [(ngModel)]="variantForm.priceCost" placeholder="0.00" min="0" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Descuento (%)</label>
+            <input type="number" [(ngModel)]="variantForm.discountPercent" placeholder="0" min="0" max="100" step="0.01">
+          </div>
+          <div class="form-group" *ngIf="variantModalMode === 'create'">
+            <label>Stock inicial</label>
+            <input type="number" [(ngModel)]="variantForm.stock" placeholder="0" min="0" step="1">
+          </div>
+        </div>
+        <p class="section-hint" *ngIf="variantModalMode === 'edit'">El stock se cambia con "Ajustar stock".</p>
+      </div>
+
+      <div class="form-section">
+        <h4 class="section-title">
+          <span class="material-icons">description</span>
+          Especificaciones de la variante
+        </h4>
+        <div class="kv-table" *ngIf="variantAttrs.length > 0">
+          <div class="kv-header">
+            <span class="kv-col-key">Característica</span>
+            <span class="kv-col-value">Valor</span>
+            <span class="kv-col-action"></span>
+          </div>
+          <div class="kv-row" *ngFor="let entry of variantAttrs; let i = index; trackBy: trackByIndex">
+            <input type="text" class="kv-input" [(ngModel)]="entry.key" placeholder="Ej: Presión máxima">
+            <input type="text" class="kv-input" [(ngModel)]="entry.value" placeholder="Ej: 5000 psi">
+            <button class="btn-icon-sm danger" (click)="removeVariantAttr(i)" title="Eliminar">
+              <span class="material-icons">close</span>
+            </button>
+          </div>
+        </div>
+        <div class="empty-kv" *ngIf="variantAttrs.length === 0">
+          <span class="material-icons">info_outline</span>
+          <span>Sin especificaciones.</span>
+        </div>
+        <button class="btn-add-row" (click)="addVariantAttr()">
+          <span class="material-icons">add</span>
+          Agregar Especificación
+        </button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="closeVariantModal()" [disabled]="savingVariant">Cancelar</button>
+      <button class="btn-primary" (click)="saveVariant()" [disabled]="savingVariant || !canSaveVariant()">
+        <span *ngIf="savingVariant" class="spinner-small"></span>
+        {{ savingVariant ? 'Guardando...' : (variantModalMode === 'create' ? 'Crear Variante' : 'Guardar Cambios') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Generar combinaciones -->
+<div class="modal-overlay" *ngIf="showBulkModal" (click)="showBulkModal = false">
+  <div class="modal modal-md" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Generar combinaciones</h3>
+      <button class="close-btn" (click)="showBulkModal = false">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="error-message" *ngIf="bulkError">
+        <span class="material-icons">error</span>
+        {{ bulkError }}
+      </div>
+      <p class="section-hint">
+        Se crearán {{ bulkCombos.length }} variante{{ bulkCombos.length !== 1 ? 's' : '' }} con los mismos precios y stock inicial
+        <span *ngIf="bulkMissing > bulkCombos.length">(hay {{ bulkMissing }} combinaciones sin variante; el máximo por solicitud es 100, repite la acción para el resto)</span>.
+        Podrás editar cada una después.
+      </p>
+      <div class="bulk-combos">
+        <span class="selection-chip" *ngFor="let combo of bulkCombos">{{ comboLabel(combo) }}</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Precio Venta *</label>
+          <input type="number" [(ngModel)]="bulkForm.priceSale" placeholder="0.00" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Precio Costo</label>
+          <input type="number" [(ngModel)]="bulkForm.priceCost" placeholder="0.00" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Descuento (%)</label>
+          <input type="number" [(ngModel)]="bulkForm.discountPercent" placeholder="0" min="0" max="100" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Moneda</label>
+          <input type="text" [(ngModel)]="bulkForm.currencyCode" maxlength="3" placeholder="PEN">
+        </div>
+        <div class="form-group">
+          <label>Stock inicial (cada una)</label>
+          <input type="number" [(ngModel)]="bulkForm.stock" placeholder="0" min="0" step="1">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="showBulkModal = false" [disabled]="savingBulk">Cancelar</button>
+      <button class="btn-primary" (click)="saveBulk()" [disabled]="savingBulk || !canSaveBulk()">
+        <span *ngIf="savingBulk" class="spinner-small"></span>
+        {{ savingBulk ? 'Creando...' : 'Crear variantes' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Ajustar stock -->
+<div class="modal-overlay" *ngIf="stockVariant" (click)="closeStockModal()">
+  <div class="modal modal-sm" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Ajustar stock</h3>
+      <button class="close-btn" (click)="closeStockModal()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="error-message" *ngIf="stockError">
+        <span class="material-icons">error</span>
+        {{ stockError }}
+      </div>
+      <p class="delete-message">
+        Variante <strong>{{ stockVariant.sku }}</strong> · stock actual
+        <strong>{{ stockVariant.stock }}</strong>
+      </p>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Cantidad (+ entra, − sale) *</label>
+          <input type="number" [(ngModel)]="stockDelta" (ngModelChange)="onStockInputChange()" step="1" placeholder="Ej: 10 o -3">
+        </div>
+        <div class="form-group">
+          <label>Motivo *</label>
+          <select [(ngModel)]="stockReason" (ngModelChange)="onStockInputChange()">
+            <option value="restock">Reposición (suma stock)</option>
+            <option value="adjustment">Ajuste (corrección)</option>
+          </select>
+        </div>
+      </div>
+      <p class="section-hint">El stock no puede quedar por debajo de cero. Para sumar con motivo "Reposición" la cantidad debe ser positiva.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="closeStockModal()" [disabled]="savingStock">Cancelar</button>
+      <button class="btn-primary" (click)="submitStock()" [disabled]="savingStock || !canAdjustStock()">
+        <span *ngIf="savingStock" class="spinner-small"></span>
+        {{ savingStock ? 'Aplicando...' : 'Aplicar ajuste' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Confirmar desactivación de variante -->
+<div class="modal-overlay" *ngIf="variantToDeactivate" (click)="cancelDeactivate()">
+  <div class="modal modal-sm" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Desactivar variante</h3>
+      <button class="close-btn" (click)="cancelDeactivate()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="delete-message">
+        ¿Desactivar la variante <strong>{{ variantToDeactivate.sku }}</strong>?
+        Dejará de venderse; las variantes no se eliminan porque los pedidos las referencian y puedes volver a activarla.
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="cancelDeactivate()" [disabled]="variantBusy">Cancelar</button>
+      <button class="btn-danger" (click)="deactivateVariant()" [disabled]="variantBusy">Desactivar</button>
+    </div>
+  </div>
+</div>

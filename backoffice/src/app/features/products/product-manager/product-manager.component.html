@@ -1,0 +1,217 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="header-info">
+      <h2>{{ isAdmin ? 'Productos' : 'Mis Productos' }}</h2>
+      <p *ngIf="isAdmin">Gestiona los productos de todos los proveedores del marketplace</p>
+      <p *ngIf="!isAdmin">Crea y administra tus productos: borradores, publicación, variantes, stock e imágenes</p>
+    </div>
+    <button class="btn-primary" (click)="openCreate()">
+      <span class="material-icons">add</span>
+      Nuevo Producto
+    </button>
+  </div>
+
+  <div class="error-message" *ngIf="error">
+    <span class="material-icons">error</span>
+    {{ error }}
+    <button class="close-btn" (click)="error = ''">
+      <span class="material-icons">close</span>
+    </button>
+  </div>
+
+  <!-- Filtros (todos opcionales; la API filtra en el servidor) -->
+  <div class="filters-card">
+    <div class="filters-header">
+      <span class="material-icons">filter_alt</span>
+      <h4>Filtros de búsqueda</h4>
+    </div>
+    <div class="filters-grid">
+      <div class="filter-group" *ngIf="isAdmin">
+        <label>Proveedor</label>
+        <select [(ngModel)]="providerFilter" [disabled]="loadingProviders">
+          <option [ngValue]="null">{{ loadingProviders ? 'Cargando...' : 'Todos los proveedores' }}</option>
+          <option *ngFor="let provider of providers" [ngValue]="provider.id">
+            {{ provider.tradeName || provider.legalName }}
+          </option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Estado</label>
+        <select [(ngModel)]="statusFilter">
+          <option value="">Todos los estados</option>
+          <option *ngFor="let status of statusOptions" [value]="status.value">{{ status.label }}</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Categoría</label>
+        <select [(ngModel)]="cascade.categoryId" (ngModelChange)="cascade.onCategoryChange()" [disabled]="cascade.loadingCategories">
+          <option [ngValue]="null">{{ cascade.loadingCategories ? 'Cargando...' : 'Todas las categorías' }}</option>
+          <option *ngFor="let category of cascade.categories" [ngValue]="category.id">{{ category.name }}</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Subcategoría</label>
+        <select [(ngModel)]="cascade.subcategoryId" (ngModelChange)="cascade.onSubcategoryChange()" [disabled]="!cascade.categoryId || cascade.loadingSubcategories">
+          <option [ngValue]="null">{{ cascade.loadingSubcategories ? 'Cargando...' : 'Todas las subcategorías' }}</option>
+          <option *ngFor="let sub of cascade.subcategories" [ngValue]="sub.id">{{ sub.name }}</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Especialidad</label>
+        <select [(ngModel)]="cascade.specialityId" [disabled]="!cascade.subcategoryId || cascade.loadingSpecialities">
+          <option [ngValue]="null">{{ cascade.loadingSpecialities ? 'Cargando...' : 'Todas las especialidades' }}</option>
+          <option *ngFor="let sp of cascade.specialities" [ngValue]="sp.id">{{ sp.name }}</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Nombre contiene</label>
+        <input type="text" [(ngModel)]="search" maxlength="100" placeholder="Buscar por nombre" (keydown.enter)="loadProducts()">
+      </div>
+      <div class="filter-action">
+        <button class="btn-search" [disabled]="loading" (click)="loadProducts()">
+          <span class="material-icons">search</span>
+          Buscar
+        </button>
+        <button class="btn-secondary" [disabled]="loading" (click)="clearFilters()">Limpiar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabla de resultados -->
+  <div class="table-card">
+    <div class="table-toolbar">
+      <div class="toolbar-info">
+        <span class="result-count" *ngIf="products.length > 0">
+          {{ products.length }} producto{{ products.length !== 1 ? 's' : '' }} cargado{{ products.length !== 1 ? 's' : '' }}
+        </span>
+        <span class="result-count" *ngIf="products.length === 0 && !loading">Sin resultados</span>
+      </div>
+      <div class="toolbar-actions">
+        <button class="btn-icon" (click)="loadProducts()" title="Recargar">
+          <span class="material-icons">refresh</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="table-wrapper">
+      <div class="loading-overlay" *ngIf="loading">
+        <div class="spinner"></div>
+        <span>Cargando...</span>
+      </div>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Imagen</th>
+            <th>Nombre</th>
+            <th *ngIf="isAdmin">Proveedor</th>
+            <th>Marca</th>
+            <th>Precio desde</th>
+            <th>Calificación</th>
+            <th *ngIf="statusFilter">Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let product of products">
+            <td>
+              <div class="product-img">
+                <img *ngIf="product.thumbnailUrl" [src]="product.thumbnailUrl" [alt]="product.name" onerror="this.style.display='none'">
+                <span class="material-icons" *ngIf="!product.thumbnailUrl">image</span>
+              </div>
+            </td>
+            <td>
+              <div class="product-info">
+                <span class="product-name">{{ product.name }}</span>
+                <span class="product-id">#{{ product.id }} · {{ product.slug }}</span>
+              </div>
+            </td>
+            <td *ngIf="isAdmin">{{ providerName(product.providerId) }}</td>
+            <td>{{ product.brand?.name || '—' }}</td>
+            <td>
+              <div class="price-cell" *ngIf="product.minPriceSale !== null">
+                <span class="price">{{ product.currencyCode }} {{ product.minPriceSale | number:'1.2-2' }}</span>
+                <span class="discount-badge" *ngIf="product.discountRate">-{{ discountPercent(product) }}%</span>
+              </div>
+              <span class="muted-text" *ngIf="product.minPriceSale === null">Sin variante activa</span>
+              <span class="muted-text" *ngIf="!product.showPrice">Solo cotización</span>
+            </td>
+            <td>
+              <span *ngIf="product.ratingCount > 0">★ {{ product.ratingAvg | number:'1.1-1' }} ({{ product.ratingCount }})</span>
+              <span class="muted-text" *ngIf="product.ratingCount === 0">Sin reseñas</span>
+            </td>
+            <td *ngIf="statusFilter">
+              <span class="status-badge" [class.active]="statusFilter === 'active'" [class.inactive]="statusFilter === 'archived'">
+                {{ statusLabel(statusFilter) }}
+              </span>
+            </td>
+            <td>
+              <div class="action-buttons">
+                <button class="btn-action edit" (click)="openEdit(product)" title="Editar, estado, variantes y media">
+                  <span class="material-icons">edit</span>
+                </button>
+                <button class="btn-action delete" (click)="confirmArchive(product)" title="Archivar" [disabled]="statusFilter === 'archived'">
+                  <span class="material-icons">archive</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngIf="products.length === 0 && !loading">
+            <td [attr.colspan]="isAdmin ? (statusFilter ? 8 : 7) : (statusFilter ? 7 : 6)" class="empty-state">
+              <span class="material-icons">inventory_2</span>
+              <p>No se encontraron productos con los filtros seleccionados</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination" *ngIf="nextCursor !== null">
+      <div class="pagination-info">{{ products.length }} productos cargados</div>
+      <div class="pagination-controls">
+        <button class="btn-secondary" (click)="loadMore()" [disabled]="loadingMore">
+          {{ loadingMore ? 'Cargando...' : 'Cargar más' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<app-product-editor
+  *ngIf="showEditor"
+  [scope]="scope"
+  [productId]="editingId"
+  [ownProviderId]="ownProviderId"
+  [providers]="providers"
+  [brandSuggestions]="brandNames"
+  (changed)="onEditorChanged()"
+  (closed)="onEditorClosed()">
+</app-product-editor>
+
+<!-- Modal Confirmar Archivado -->
+<div class="modal-overlay" *ngIf="archiveTarget" (click)="cancelArchive()">
+  <div class="modal modal-sm" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Archivar producto</h3>
+      <button class="close-btn" (click)="cancelArchive()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="error-message" *ngIf="archiveError">
+        <span class="material-icons">error</span>
+        {{ archiveError }}
+      </div>
+      <p class="delete-message">
+        ¿Archivar el producto <strong>{{ archiveTarget.name }}</strong>?
+        Dejará de mostrarse en la tienda; los productos nunca se eliminan.
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="cancelArchive()" [disabled]="archiving">Cancelar</button>
+      <button class="btn-danger" (click)="archiveProduct()" [disabled]="archiving">
+        {{ archiving ? 'Archivando...' : 'Archivar' }}
+      </button>
+    </div>
+  </div>
+</div>

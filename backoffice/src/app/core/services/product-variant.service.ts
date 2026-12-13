@@ -1,64 +1,68 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ApiResponse, ProductVariantDto, CreateProductVariantRequest, UpdateProductVariantRequest, BulkCreateVariantsRequest } from '../models';
+import {
+  ProductVariantDto,
+  StockAdjustmentDto,
+  StockAdjustmentRequest,
+  VariantInput,
+  VariantStatus
+} from '../models';
 import { environment } from '../../../environments/environment';
 
-export interface VariantPaginatedResult {
-  items: ProductVariantDto[];
-  pageNumber: number;
-  pageSize: number;
-  totalCount: number;
-  totalPages: number;
-}
-
+/** Products API v2 `/api/products/{id}/variants`: variants are nested under their product. */
 @Injectable({
   providedIn: 'root'
 })
 export class ProductVariantService {
-  private readonly apiUrl = `${environment.apiUrl}/ProductVariants`;
-
   constructor(private http: HttpClient) {}
 
-  getByProductId(
-    productId: string,
-    pageNumber: number = 1,
-    pageSize: number = 50,
-    filters?: Record<string, string>
-  ): Observable<ApiResponse<VariantPaginatedResult>> {
-    let params = new HttpParams()
-      .set('pageNumber', pageNumber.toString())
-      .set('pageSize', pageSize.toString());
-
-    if (filters) {
-      for (const [key, value] of Object.entries(filters)) {
-        params = params.set(`filters[${key}]`, value);
-      }
-    }
-
-    return this.http.get<ApiResponse<VariantPaginatedResult>>(
-      `${this.apiUrl}/by-product/${productId}`,
-      { params }
-    );
+  /** Every variant with its cost price for the owner/admin (inactive ones included). */
+  list(productId: number): Observable<ProductVariantDto[]> {
+    return this.http.get<ProductVariantDto[]>(this.url(productId));
   }
 
-  getById(id: string): Observable<ApiResponse<ProductVariantDto>> {
-    return this.http.get<ApiResponse<ProductVariantDto>>(`${this.apiUrl}/${id}`);
+  /** Variable products with options only (422 `simple_product_variant`, `product_has_no_options`); 409 for a repeated combination. */
+  create(productId: number, input: VariantInput): Observable<ProductVariantDto> {
+    return this.http.post<ProductVariantDto>(this.url(productId), input);
   }
 
-  create(request: CreateProductVariantRequest): Observable<ApiResponse<ProductVariantDto>> {
-    return this.http.post<ApiResponse<ProductVariantDto>>(this.apiUrl, request);
+  /** 1-100 variants, all or nothing; field errors are keyed `variants[i].field`. */
+  bulkCreate(productId: number, variants: VariantInput[]): Observable<ProductVariantDto[]> {
+    return this.http.post<ProductVariantDto[]>(`${this.url(productId)}/bulk`, { variants });
   }
 
-  bulkCreate(request: BulkCreateVariantsRequest): Observable<ApiResponse<ProductVariantDto[]>> {
-    return this.http.post<ApiResponse<ProductVariantDto[]>>(`${this.apiUrl}/bulk`, request);
+  /** Prices, discount, attributes and sku. Stock and option values do not change here (400). */
+  update(productId: number, variantId: number, input: VariantInput): Observable<ProductVariantDto> {
+    return this.http.put<ProductVariantDto>(`${this.url(productId)}/${variantId}`, input);
   }
 
-  update(request: UpdateProductVariantRequest): Observable<ApiResponse<ProductVariantDto>> {
-    return this.http.put<ApiResponse<ProductVariantDto>>(this.apiUrl, request);
+  /** 422 `default_variant_required` for the default variant of a simple product. */
+  setStatus(productId: number, variantId: number, status: VariantStatus): Observable<ProductVariantDto> {
+    return this.http.patch<ProductVariantDto>(`${this.url(productId)}/${variantId}/status`, { status });
   }
 
-  delete(id: string): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${this.apiUrl}/${id}`);
+  /** DELETE deactivates the variant (204); orders reference variants, so they are never deleted. */
+  deactivate(productId: number, variantId: number): Observable<void> {
+    return this.http.delete<void>(`${this.url(productId)}/${variantId}`);
+  }
+
+  /**
+   * The only way to change stock. `idempotencyKey` (at most 64 characters) is sent in the `Idempotency-Key`
+   * header; the API does not enforce it yet, so never retry blindly: re-read the stock after an unclear failure.
+   * 422 `insufficient_stock` when the stock would go below zero.
+   */
+  adjustStock(
+    productId: number,
+    variantId: number,
+    request: StockAdjustmentRequest,
+    idempotencyKey: string
+  ): Observable<StockAdjustmentDto> {
+    const headers = new HttpHeaders({ 'Idempotency-Key': idempotencyKey });
+    return this.http.post<StockAdjustmentDto>(`${this.url(productId)}/${variantId}/stock-adjustments`, request, { headers });
+  }
+
+  private url(productId: number): string {
+    return `${environment.apiUrl}/products/${productId}/variants`;
   }
 }
