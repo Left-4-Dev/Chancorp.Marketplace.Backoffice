@@ -1,39 +1,70 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ApiResponse, PaginatedData, ProviderDto, CreateProviderRequest, UpdateProviderRequest } from '../models';
+import {
+  CreateProviderRequest,
+  Page,
+  ProviderDto,
+  ProviderInput,
+  ProviderListItemDto,
+  ProviderListQuery,
+  ProviderStatusChange,
+  ProviderStatusRequest
+} from '../models';
 import { environment } from '../../../environments/environment';
 
+/** Users API v2 `/api/providers`. */
 @Injectable({
   providedIn: 'root'
 })
 export class ProviderService {
-  private readonly apiUrl = `${environment.usersApiUrl}/Provider`;
-  private readonly usersApiUrl = `${environment.usersApiUrl}/Users`;
+  private readonly apiUrl = `${environment.usersApiUrl}/providers`;
 
   constructor(private http: HttpClient) {}
 
-  getAll(pageNumber: number = 1, pageSize: number = 10): Observable<ApiResponse<PaginatedData<ProviderDto>>> {
-    const params = new HttpParams()
-      .set('pageNumber', pageNumber.toString())
-      .set('pageSize', pageSize.toString());
-
-    return this.http.get<ApiResponse<PaginatedData<ProviderDto>>>(this.apiUrl, { params });
+  /**
+   * Keyset page of providers. An admin sees every status (or filters with `status`);
+   * anyone else only gets approved providers.
+   */
+  list(query: ProviderListQuery = {}): Observable<Page<ProviderListItemDto>> {
+    let params = new HttpParams();
+    if (query.status) params = params.set('status', query.status);
+    if (query.after !== undefined && query.after !== null) params = params.set('after', String(query.after));
+    if (query.limit) params = params.set('limit', query.limit);
+    return this.http.get<Page<ProviderListItemDto>>(this.apiUrl, { params });
   }
 
-  getById(id: number): Observable<ApiResponse<ProviderDto>> {
-    return this.http.get<ApiResponse<ProviderDto>>(`${this.apiUrl}/${id}`);
+  /** Full provider; the caller must be an admin or the owner (anyone else gets the listing card). */
+  getById(id: number): Observable<ProviderDto> {
+    return this.http.get<ProviderDto>(`${this.apiUrl}/${id}`);
   }
 
-  create(provider: CreateProviderRequest): Observable<ApiResponse<ProviderDto>> {
-    return this.http.post<ApiResponse<ProviderDto>>(this.apiUrl, provider);
+  /** Caller's own provider profile (provider role). */
+  getMine(): Observable<ProviderDto> {
+    return this.http.get<ProviderDto>(`${this.apiUrl}/me`);
   }
 
-  update(provider: UpdateProviderRequest): Observable<ApiResponse<ProviderDto>> {
-    return this.http.put<ApiResponse<ProviderDto>>(this.apiUrl, provider);
+  /**
+   * Admin: creates the account (reusing or creating the Clerk user by email) and the provider, already `approved`.
+   * 409 `admin_role_exclusive` / `unique_violation`, 422 `country_not_operating`, 502 when Clerk fails.
+   */
+  create(provider: CreateProviderRequest): Observable<ProviderDto> {
+    return this.http.post<ProviderDto>(this.apiUrl, provider);
   }
 
-  delete(userId: number): Observable<ApiResponse<any>> {
-    return this.http.delete<ApiResponse<any>>(`${this.usersApiUrl}/${userId}`);
+  /** Admin (or the owner): replaces every field. The account email is not editable here. */
+  update(id: number, provider: ProviderInput): Observable<ProviderDto> {
+    return this.http.put<ProviderDto>(`${this.apiUrl}/${id}`, provider);
+  }
+
+  /** Provider role: replaces every field of the caller's own profile. */
+  updateMine(provider: ProviderInput): Observable<ProviderDto> {
+    return this.http.put<ProviderDto>(`${this.apiUrl}/me`, provider);
+  }
+
+  /** Admin: approve or suspend a provider. */
+  setStatus(id: number, status: ProviderStatusChange): Observable<ProviderDto> {
+    const body: ProviderStatusRequest = { status };
+    return this.http.patch<ProviderDto>(`${this.apiUrl}/${id}/status`, body);
   }
 }

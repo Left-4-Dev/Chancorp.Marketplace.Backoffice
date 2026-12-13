@@ -1,26 +1,30 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ApiResponse, ProviderCategoryDto, AssignCategoriesToProviderRequest } from '../models';
+import { ProviderCategoryDto, SetProviderCategoriesRequest } from '../models';
 import { environment } from '../../../environments/environment';
 
+/** Products API v2 `/api/providers/{providerId}/categories`. */
 @Injectable({
   providedIn: 'root'
 })
 export class ProviderCategoryService {
-  private readonly apiUrl = `${environment.apiUrl}/provider-categories`;
-
   constructor(private http: HttpClient) {}
 
-  getCategoriesByProvider(providerId: number): Observable<ApiResponse<ProviderCategoryDto>> {
-    return this.http.get<ApiResponse<ProviderCategoryDto>>(`${this.apiUrl}/provider/${providerId}`);
+  /** Categories of a provider (the provider itself or an admin). */
+  getCategoriesByProvider(providerId: number): Observable<ProviderCategoryDto[]> {
+    return this.http.get<ProviderCategoryDto[]>(this.url(providerId));
   }
 
-  assignCategories(request: AssignCategoriesToProviderRequest): Observable<ApiResponse<ProviderCategoryDto>> {
-    return this.http.post<ApiResponse<ProviderCategoryDto>>(this.apiUrl, request);
+  /**
+   * Replaces the provider's whole category set in one transaction (admin only) and returns the new set.
+   * 422 `category_not_available` for an unknown or archived category, 400 when the primary is not in the set.
+   */
+  setCategories(providerId: number, request: SetProviderCategoriesRequest): Observable<ProviderCategoryDto[]> {
+    return this.http.put<ProviderCategoryDto[]>(this.url(providerId), request);
   }
 
-  removeCategory(providerId: number, categoryId: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${this.apiUrl}/${providerId}/${categoryId}`);
+  private url(providerId: number): string {
+    return `${environment.apiUrl}/providers/${providerId}/categories`;
   }
 }

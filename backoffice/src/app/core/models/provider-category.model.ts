@@ -1,20 +1,17 @@
+/** Item of GET `/api/providers/{providerId}/categories`. */
 export interface ProviderCategoryDto {
-  id: number;
-  providerId: number;
   categoryId: number;
+  name: string;
+  slug: string;
   isPrimary: boolean;
-  state: boolean;
-  createdAt: string;
-  updatedAt: string;
-  categoryName: string | null;
 }
 
-export interface CategoryAssignment {
-  categoryId: number;
-  isPrimary?: boolean;
-}
-
-export interface AssignCategoriesToProviderRequest {
-  providerId: number;
-  assignments: CategoryAssignment[];
+/**
+ * Body of PUT `/api/providers/{providerId}/categories` (admin): replaces the whole set.
+ * Omitting `primaryCategoryId` leaves the provider without a primary category, so send
+ * the current primary again whenever it stays in the set. It must be one of `categoryIds`.
+ */
+export interface SetProviderCategoriesRequest {
+  categoryIds: number[];
+  primaryCategoryId?: number | null;
 }

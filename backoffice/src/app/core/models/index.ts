@@ -9,5 +9,7 @@ export * from './product.model';
 export * from './provider.model';
 export * from './order.model';
 export * from './provider-category.model';
+export * from './reference.model';
+export * from './user.model';
 export * from './review.model';
 export * from './auth.model';

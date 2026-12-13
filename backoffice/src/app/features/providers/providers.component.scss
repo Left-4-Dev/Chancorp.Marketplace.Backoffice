@@ -816,3 +816,102 @@
     width: 95%;
   }
 }
+
+// v2 additions: status filter, pending badge, approve/suspend actions, load more, primary toggle
+.toolbar-info {
+  gap: 1rem;
+}
+
+.filter-select select {
+  padding: 0.5rem 1rem;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  color: #2D2D2D;
+  background: #fff;
+  cursor: pointer;
+  min-width: 180px;
+
+  &:focus {
+    outline: none;
+    border-color: #5B4B8A;
+  }
+}
+
+.status-badge.pending {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.btn-action {
+  &.approve {
+    background: #D1FAE5;
+    color: #059669;
+
+    &:hover:not(:disabled) {
+      background: #A7F3D0;
+    }
+  }
+
+  &.suspend {
+    background: #FEF3C7;
+    color: #B45309;
+
+    &:hover:not(:disabled) {
+      background: #FDE68A;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.modal-body .error-message {
+  margin-bottom: 1rem;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-secondary:disabled,
+.btn-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-primary-toggle {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #DBEAFE;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #1D4ED8;
+  transition: all 0.2s;
+
+  .material-icons {
+    font-size: 1rem;
+  }
+
+  &:hover:not(:disabled) {
+    background: #BFDBFE;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.btn-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

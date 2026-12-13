@@ -26,8 +26,12 @@
     <!-- Read Mode -->
     <div class="profile-fields" *ngIf="!isEditing">
       <div class="field-row">
-        <span class="field-label">Empresa</span>
-        <span class="field-value">{{ provider.enterpriseName }}</span>
+        <span class="field-label">Razón Social</span>
+        <span class="field-value">{{ provider.legalName }}</span>
+      </div>
+      <div class="field-row">
+        <span class="field-label">Nombre Comercial</span>
+        <span class="field-value">{{ provider.tradeName }}</span>
       </div>
       <div class="field-row">
         <span class="field-label">Tipo de Proveedor</span>
@@ -39,7 +43,7 @@
       </div>
       <div class="field-row">
         <span class="field-label">E-mail</span>
-        <span class="field-value">{{ provider.userEmail }}</span>
+        <span class="field-value">{{ provider.email }}</span>
       </div>
       <div class="field-row">
         <span class="field-label">Sector</span>
@@ -47,23 +51,15 @@
       </div>
       <div class="field-row">
         <span class="field-label">Tipo de Documento</span>
-        <span class="field-value">{{ provider.docType }}</span>
+        <span class="field-value">{{ documentTypeName(provider.documentTypeId) }}</span>
       </div>
       <div class="field-row">
         <span class="field-label">Nro. de Documento</span>
-        <span class="field-value">{{ provider.docNumber }}</span>
+        <span class="field-value">{{ provider.documentNumber }}</span>
       </div>
       <div class="field-row">
         <span class="field-label">País</span>
-        <span class="field-value">{{ provider.countryCode }}</span>
-      </div>
-      <div class="field-row">
-        <span class="field-label">Región</span>
-        <span class="field-value">{{ provider.region }}</span>
-      </div>
-      <div class="field-row">
-        <span class="field-label">Dirección</span>
-        <span class="field-value">{{ provider.address }}</span>
+        <span class="field-value">{{ countryName(provider.countryId) }}</span>
       </div>
       <div class="field-row">
         <span class="field-label">Sitio Web</span>
@@ -79,8 +75,12 @@
     <!-- Edit Mode -->
     <div class="profile-fields edit-mode" *ngIf="isEditing">
       <div class="field-row">
-        <label class="field-label">Empresa</label>
-        <input type="text" class="field-input" [(ngModel)]="editForm.enterpriseName" />
+        <label class="field-label">Razón Social</label>
+        <input type="text" class="field-input" [(ngModel)]="editForm.legalName" />
+      </div>
+      <div class="field-row">
+        <label class="field-label">Nombre Comercial</label>
+        <input type="text" class="field-input" [(ngModel)]="editForm.tradeName" />
       </div>
       <div class="field-row">
         <label class="field-label">Tipo de Proveedor</label>
@@ -92,31 +92,29 @@
       </div>
       <div class="field-row">
         <label class="field-label">E-mail</label>
-        <input type="email" class="field-input disabled" [value]="provider.userEmail" disabled />
+        <input type="email" class="field-input disabled" [value]="provider.email" disabled />
       </div>
       <div class="field-row">
         <label class="field-label">Sector</label>
         <input type="text" class="field-input" [(ngModel)]="editForm.sector" />
       </div>
       <div class="field-row">
+        <label class="field-label">País</label>
+        <select class="field-input" [(ngModel)]="editForm.countryId" (ngModelChange)="onCountryChange()">
+          <option [ngValue]="null">-- Seleccione país --</option>
+          <option *ngFor="let country of countries" [ngValue]="country.id">{{ country.name }}</option>
+        </select>
+      </div>
+      <div class="field-row">
         <label class="field-label">Tipo de Documento</label>
-        <input type="text" class="field-input" [(ngModel)]="editForm.docType" />
+        <select class="field-input" [(ngModel)]="editForm.documentTypeId" [disabled]="!editForm.countryId">
+          <option [ngValue]="null">-- Seleccione tipo --</option>
+          <option *ngFor="let type of documentTypes" [ngValue]="type.id">{{ type.code }} - {{ type.name }}</option>
+        </select>
       </div>
       <div class="field-row">
         <label class="field-label">Nro. de Documento</label>
-        <input type="text" class="field-input" [(ngModel)]="editForm.docNumber" />
-      </div>
-      <div class="field-row">
-        <label class="field-label">País</label>
-        <input type="text" class="field-input" [(ngModel)]="editForm.countryCode" />
-      </div>
-      <div class="field-row">
-        <label class="field-label">Región</label>
-        <input type="text" class="field-input" [(ngModel)]="editForm.region" />
-      </div>
-      <div class="field-row">
-        <label class="field-label">Dirección</label>
-        <input type="text" class="field-input" [(ngModel)]="editForm.address" />
+        <input type="text" class="field-input" [(ngModel)]="editForm.documentNumber" />
       </div>
       <div class="field-row">
         <label class="field-label">Sitio Web</label>
@@ -124,7 +122,7 @@
       </div>
 
       <div class="action-buttons">
-        <button class="btn btn-primary" (click)="saveProfile()" [disabled]="isSaving">
+        <button class="btn btn-primary" (click)="saveProfile()" [disabled]="isSaving || !canSave()">
           <span class="material-icons spinning" *ngIf="isSaving">sync</span>
           {{ isSaving ? 'Guardando...' : 'Guardar' }}
         </button>

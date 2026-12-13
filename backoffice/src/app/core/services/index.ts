@@ -6,6 +6,8 @@ export * from './product-variant.service';
 export * from './provider.service';
 export * from './order.service';
 export * from './provider-category.service';
+export * from './reference.service';
+export * from './user.service';
 export * from './review.service';
 export * from './role.service';
 export * from './clerk.service';
