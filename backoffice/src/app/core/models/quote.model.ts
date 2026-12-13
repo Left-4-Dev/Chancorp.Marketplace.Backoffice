@@ -103,6 +103,8 @@ export interface QuoteViewDto {
   clientId: number;
   clientName: string;
   providerId: number;
+  /** Provider trade name (legal name when missing); absent on older API responses. */
+  providerName?: string;
   currencyCode: string;
   clientMessage: string | null;
   closeReason: string | null;

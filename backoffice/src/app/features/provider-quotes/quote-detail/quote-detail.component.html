@@ -6,7 +6,7 @@
         <span class="quote-state" *ngIf="quote" [ngClass]="statusClass(quote.status)">{{ statusLabel(quote.status) }}</span>
       </h2>
       <p *ngIf="quote">
-        Solicitada por {{ quote.clientName || 'el cliente' }}<ng-container *ngIf="admin"> al proveedor #{{ quote.providerId }}</ng-container>
+        Solicitada por {{ quote.clientName || 'el cliente' }}<ng-container *ngIf="admin"> al proveedor {{ quote.providerName || ('#' + quote.providerId) }}</ng-container>
         el {{ quote.createdAt | date:'dd/MM/yyyy HH:mm' }}
       </p>
     </div>
