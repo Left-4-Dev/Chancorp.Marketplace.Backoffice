@@ -1,8 +1,8 @@
 export const environment = {
   production: false,
-  apiUrl: 'http://localhost:5058/api',
-  usersApiUrl: 'http://localhost:5283/api',
-  ordersApiUrl: 'http://localhost:5079/api',
-  authApiUrl: 'http://localhost:5283/api',
+  apiUrl: 'https://localhost:7194/api',
+  usersApiUrl: 'https://localhost:7296/api',
+  ordersApiUrl: 'https://localhost:7207/api',
+  authApiUrl: 'https://localhost:7296/api',
   clerkPublishableKey: 'pk_test_Y3VyaW91cy1yYWJiaXQtNzkuY2xlcmsuYWNjb3VudHMuZGV2JA'
 };
