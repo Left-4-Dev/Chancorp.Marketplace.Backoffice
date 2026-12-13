@@ -26,8 +26,8 @@
         <label>Proveedor *</label>
         <select [(ngModel)]="selectedProviderId" [disabled]="loadingProviders">
           <option [ngValue]="null">{{ loadingProviders ? 'Cargando...' : '-- Seleccione proveedor --' }}</option>
-          <option *ngFor="let provider of providers" [ngValue]="provider.providerId">
-            {{ provider.enterpriseName }}
+          <option *ngFor="let provider of providers" [ngValue]="provider.id">
+            {{ provider.tradeName || provider.legalName }}
           </option>
         </select>
       </div>

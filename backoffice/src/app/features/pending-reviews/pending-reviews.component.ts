@@ -1,5 +1,5 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { ReviewDto, UpdateReviewRequest, ProviderDto } from '../../core/models';
+import { ReviewDto, UpdateReviewRequest, ProviderListItemDto } from '../../core/models';
 import { ReviewService, ProviderService } from '../../core/services';
 
 @Component({
@@ -14,7 +14,7 @@ export class PendingReviewsComponent implements OnInit {
   error = '';
 
   // Filtros
-  providers: ProviderDto[] = [];
+  providers: ProviderListItemDto[] = [];
   loadingProviders = false;
   selectedProviderId: number | null = null;
   startDate = '';
@@ -57,11 +57,9 @@ export class PendingReviewsComponent implements OnInit {
 
   loadProviders(): void {
     this.loadingProviders = true;
-    this.providerService.getAll(1, 50).subscribe({
-      next: (response) => {
-        if (response.success && response.data) {
-          this.providers = response.data.items;
-        }
+    this.providerService.list({ limit: 100 }).subscribe({
+      next: (page) => {
+        this.providers = page.items;
         this.loadingProviders = false;
         this.cdr.detectChanges();
       },

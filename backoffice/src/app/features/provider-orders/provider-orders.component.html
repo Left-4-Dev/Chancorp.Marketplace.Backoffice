@@ -43,7 +43,7 @@
           <label>Categoría</label>
           <select [(ngModel)]="selectedCategoryId" (ngModelChange)="onCategoryChange()">
             <option [ngValue]="null">{{ loadingCategories ? 'Cargando...' : 'Seleccione' }}</option>
-            <option *ngFor="let cat of categories" [ngValue]="cat.categoryId">{{ cat.categoryName }}</option>
+            <option *ngFor="let cat of categories" [ngValue]="cat.categoryId">{{ cat.name }}</option>
           </select>
         </div>
         <div class="filter-group">

@@ -1,5 +1,5 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { OrderDto, ProviderDto } from '../../core/models';
+import { OrderDto, ProviderListItemDto } from '../../core/models';
 import { OrderService, ProviderService } from '../../core/services';
 
 @Component({
@@ -14,7 +14,7 @@ export class OrdersComponent implements OnInit {
   error = '';
 
   // Filtros
-  providers: ProviderDto[] = [];
+  providers: ProviderListItemDto[] = [];
   loadingProviders = false;
   selectedProviderId: number | null = null;
   startDate = '';
@@ -57,11 +57,9 @@ export class OrdersComponent implements OnInit {
 
   loadProviders(): void {
     this.loadingProviders = true;
-    this.providerService.getAll(1, 50).subscribe({
-      next: (response) => {
-        if (response.success && response.data) {
-          this.providers = response.data.items;
-        }
+    this.providerService.list({ limit: 100 }).subscribe({
+      next: (page) => {
+        this.providers = page.items;
         this.loadingProviders = false;
         this.cdr.detectChanges();
       },
@@ -135,8 +133,8 @@ export class OrdersComponent implements OnInit {
   }
 
   getProviderName(providerId: number): string {
-    const provider = this.providers.find(p => p.providerId === providerId);
-    return provider ? provider.enterpriseName : `Proveedor #${providerId}`;
+    const provider = this.providers.find(p => p.id === providerId);
+    return provider ? (provider.tradeName || provider.legalName) : `Proveedor #${providerId}`;
   }
 
   getPurchaseStateClass(state: string): string {

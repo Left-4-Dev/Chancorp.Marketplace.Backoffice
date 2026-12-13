@@ -112,10 +112,8 @@ export class ProviderProductsComponent implements OnInit {
   loadCategories(): void {
     this.loadingCategories = true;
     this.providerCategoryService.getCategoriesByProvider(this.providerId).subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.categories = response.dataLista;
-        }
+      next: (categories) => {
+        this.categories = categories;
         this.loadingCategories = false;
         this.cdr.detectChanges();
       },
@@ -136,10 +134,8 @@ export class ProviderProductsComponent implements OnInit {
 
     this.loadingSubcategories = true;
     this.subcategoryService.getByCategoryId(this.selectedCategoryId).subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.subcategories = response.dataLista;
-        }
+      next: (subcategories) => {
+        this.subcategories = subcategories;
         this.loadingSubcategories = false;
         this.cdr.detectChanges();
       },
@@ -158,10 +154,8 @@ export class ProviderProductsComponent implements OnInit {
 
     this.loadingSpecialities = true;
     this.specialityService.getBySubCategoryId(this.selectedSubCategoryId).subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.specialities = response.dataLista;
-        }
+      next: (specialities) => {
+        this.specialities = specialities;
         this.loadingSpecialities = false;
         this.cdr.detectChanges();
       },
@@ -256,7 +250,7 @@ export class ProviderProductsComponent implements OnInit {
     this.selectedProduct = product;
 
     const speciality = this.specialities.find(s => s.id === product.specialityId);
-    const subCatId = speciality ? speciality.subCategoryId : null;
+    const subCatId = speciality ? speciality.subcategoryId : null;
     const sub = subCatId ? this.subcategories.find(s => s.id === subCatId) : null;
     const catId = sub ? sub.categoryId : this.selectedCategoryId;
 
@@ -339,10 +333,8 @@ export class ProviderProductsComponent implements OnInit {
     this.loadingModalCategories = true;
     this.modalCategories = [];
     this.providerCategoryService.getCategoriesByProvider(this.providerId).subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.modalCategories = response.dataLista;
-        }
+      next: (categories) => {
+        this.modalCategories = categories;
         this.loadingModalCategories = false;
         this.cdr.detectChanges();
         if (callback) callback();
@@ -366,10 +358,8 @@ export class ProviderProductsComponent implements OnInit {
   loadModalSubcategories(categoryId: number, callback?: () => void): void {
     this.loadingModalSubcategories = true;
     this.subcategoryService.getByCategoryId(categoryId).subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.modalSubcategories = response.dataLista;
-        }
+      next: (subcategories) => {
+        this.modalSubcategories = subcategories;
         this.loadingModalSubcategories = false;
         this.cdr.detectChanges();
         if (callback) callback();
@@ -391,10 +381,8 @@ export class ProviderProductsComponent implements OnInit {
   loadModalSpecialities(subCategoryId: number): void {
     this.loadingModalSpecialities = true;
     this.specialityService.getBySubCategoryId(subCategoryId).subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.modalSpecialities = response.dataLista;
-        }
+      next: (specialities) => {
+        this.modalSpecialities = specialities;
         this.loadingModalSpecialities = false;
         this.cdr.detectChanges();
       },

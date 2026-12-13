@@ -30,8 +30,8 @@
         <label>Proveedor *</label>
         <select [(ngModel)]="selectedProviderId" (ngModelChange)="onProviderChange()" [disabled]="loadingProviders">
           <option [ngValue]="null">{{ loadingProviders ? 'Cargando...' : '-- Seleccione proveedor --' }}</option>
-          <option *ngFor="let provider of providers" [ngValue]="provider.providerId">
-            {{ provider.enterpriseName }}
+          <option *ngFor="let provider of providers" [ngValue]="provider.id">
+            {{ provider.tradeName || provider.legalName }}
           </option>
         </select>
       </div>
@@ -40,7 +40,7 @@
         <select [(ngModel)]="selectedCategoryId" (ngModelChange)="onCategoryChange()" [disabled]="loadingCategories">
           <option [ngValue]="null">{{ loadingCategories ? 'Cargando...' : '-- Seleccione categoría --' }}</option>
           <option *ngFor="let category of categories" [ngValue]="category.categoryId">
-            {{ category.categoryName }}
+            {{ category.name }}
           </option>
         </select>
       </div>
@@ -238,14 +238,14 @@
             <label>Proveedor *</label>
             <select [(ngModel)]="formData.providerId" (ngModelChange)="onModalProviderChange()">
               <option [ngValue]="null">-- Seleccione --</option>
-              <option *ngFor="let p of providers" [ngValue]="p.providerId">{{ p.enterpriseName }}</option>
+              <option *ngFor="let p of providers" [ngValue]="p.id">{{ p.tradeName || p.legalName }}</option>
             </select>
           </div>
           <div class="form-group">
             <label>Categoría *</label>
             <select [(ngModel)]="formData.categoryId" (ngModelChange)="onModalCategoryChange()" [disabled]="loadingModalCategories || !formData.providerId">
               <option [ngValue]="null">{{ loadingModalCategories ? 'Cargando...' : '-- Seleccione --' }}</option>
-              <option *ngFor="let c of modalCategories" [ngValue]="c.categoryId">{{ c.categoryName }}</option>
+              <option *ngFor="let c of modalCategories" [ngValue]="c.categoryId">{{ c.name }}</option>
             </select>
           </div>
           <div class="form-group">

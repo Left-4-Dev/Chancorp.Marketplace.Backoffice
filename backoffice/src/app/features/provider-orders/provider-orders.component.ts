@@ -113,8 +113,8 @@ export class ProviderOrdersComponent implements OnInit {
   loadCategories(): void {
     this.loadingCategories = true;
     this.providerCategoryService.getCategoriesByProvider(this.providerId).subscribe({
-      next: (res) => {
-        if (res.success && res.dataLista) this.categories = res.dataLista;
+      next: (categories) => {
+        this.categories = categories;
         this.loadingCategories = false;
         this.cdr.detectChanges();
       },
@@ -133,8 +133,8 @@ export class ProviderOrdersComponent implements OnInit {
 
     this.loadingSubcategories = true;
     this.subcategoryService.getByCategoryId(this.selectedCategoryId).subscribe({
-      next: (res) => {
-        if (res.success && res.dataLista) this.subcategories = res.dataLista;
+      next: (subcategories) => {
+        this.subcategories = subcategories;
         this.loadingSubcategories = false;
         this.cdr.detectChanges();
       },
@@ -151,8 +151,8 @@ export class ProviderOrdersComponent implements OnInit {
 
     this.loadingSpecialities = true;
     this.specialityService.getBySubCategoryId(this.selectedSubCategoryId).subscribe({
-      next: (res) => {
-        if (res.success && res.dataLista) this.specialities = res.dataLista;
+      next: (specialities) => {
+        this.specialities = specialities;
         this.loadingSpecialities = false;
         this.cdr.detectChanges();
       },
