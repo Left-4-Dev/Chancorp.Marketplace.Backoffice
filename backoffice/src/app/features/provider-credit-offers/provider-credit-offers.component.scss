@@ -3,6 +3,17 @@
   padding: 1.5rem;
 }
 
+// Embedded in the admin providers modal: the modal already provides padding and the title.
+.offers-container.embedded {
+  max-width: none;
+  padding: 0;
+
+  .card {
+    box-shadow: none;
+    border: 1px solid #E2E8F0;
+  }
+}
+
 .offers-header {
   display: flex;
   justify-content: space-between;

@@ -96,6 +96,9 @@ export class ProvidersComponent implements OnInit {
   selectedIsPrimary = false;
   categoriesError = '';
 
+  // Modal Ofertas de crédito (admin)
+  creditOffersProvider: ProviderListItemDto | null = null;
+
   constructor(
     private providerService: ProviderService,
     private providerCategoryService: ProviderCategoryService,
@@ -407,6 +410,16 @@ export class ProvidersComponent implements OnInit {
     this.actionBusy = false;
     this.pendingAction = null;
     this.cdr.detectChanges();
+  }
+
+  // ======== Modal Ofertas de crédito del Proveedor ========
+
+  openCreditOffersModal(provider: ProviderListItemDto): void {
+    this.creditOffersProvider = provider;
+  }
+
+  closeCreditOffersModal(): void {
+    this.creditOffersProvider = null;
   }
 
   // ======== Modal Categorías del Proveedor (PUT del conjunto completo) ========

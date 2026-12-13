@@ -91,6 +91,9 @@
                 <button class="btn-action categories" (click)="openCategoriesModal(provider)" title="Gestionar Categorías">
                   <span class="material-icons">category</span>
                 </button>
+                <button class="btn-action credit" (click)="openCreditOffersModal(provider)" title="Ofertas de crédito">
+                  <span class="material-icons">payments</span>
+                </button>
                 <button class="btn-action edit" (click)="openEditModal(provider)" title="Editar">
                   <span class="material-icons">edit</span>
                 </button>
@@ -315,6 +318,27 @@
     </div>
     <div class="modal-footer">
       <button class="btn-secondary" (click)="closeCategoriesModal()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Ofertas de crédito del Proveedor (pantalla reutilizada del proveedor, en contexto admin) -->
+<div class="modal-overlay" *ngIf="creditOffersProvider" (click)="closeCreditOffersModal()">
+  <div class="modal modal-credit" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>
+        <span class="material-icons">payments</span>
+        Ofertas de crédito de {{ displayName(creditOffersProvider) }}
+      </h3>
+      <button class="close-btn" (click)="closeCreditOffersModal()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <app-provider-credit-offers [providerId]="creditOffersProvider.id"></app-provider-credit-offers>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="closeCreditOffersModal()">Cerrar</button>
     </div>
   </div>
 </div>

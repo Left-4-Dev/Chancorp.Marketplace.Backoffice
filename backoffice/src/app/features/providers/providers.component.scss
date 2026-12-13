@@ -551,6 +551,25 @@
 }
 
 // Categories action button
+.btn-action.credit {
+  background: #D1FAE5;
+  color: #047857;
+
+  &:hover {
+    background: #A7F3D0;
+  }
+}
+
+.modal-credit {
+  max-width: 900px;
+
+  .modal-header h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
 .btn-action.categories {
   background: #DBEAFE;
   color: #1D4ED8;

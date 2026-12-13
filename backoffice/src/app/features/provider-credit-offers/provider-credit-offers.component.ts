@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnChanges, OnInit, SimpleChanges, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
 import { CreditFrequency, CreditOfferDto, CreditOfferInput } from '../../core/models';
 import { CreditOfferService } from '../../core/services/credit-offer.service';
@@ -45,7 +45,13 @@ function round2(value: number): number {
   styleUrls: ['./provider-credit-offers.component.scss'],
   standalone: false
 })
-export class ProviderCreditOffersComponent implements OnInit {
+export class ProviderCreditOffersComponent implements OnInit, OnChanges {
+  /**
+   * Admin context: when set, the component manages the offers of this provider through the admin routes
+   * (`providers/{providerId}/credit-offers`) and drops the provider-only copy. Unset = the signed-in provider's own offers.
+   */
+  @Input() providerId: number | null = null;
+
   readonly limits = CREDIT_OFFER_LIMITS;
   readonly frequencies = Object.entries(CREDIT_FREQUENCY_LABELS).map(([value, label]) => ({
     value: value as CreditFrequency,
@@ -103,6 +109,23 @@ export class ProviderCreditOffersComponent implements OnInit {
     this.load();
   }
 
+  /** Another provider selected while the component stays alive: start over with its offers. */
+  ngOnChanges(changes: SimpleChanges): void {
+    const change = changes['providerId'];
+    if (change && !change.firstChange) {
+      this.isFormOpen = false;
+      this.editingId = null;
+      this.offers = [];
+      this.actionMessage = '';
+      this.actionError = '';
+      this.load();
+    }
+  }
+
+  get isAdminContext(): boolean {
+    return this.providerId !== null;
+  }
+
   get activeCount(): number {
     return this.offers.filter(o => o.isActive).length;
   }
@@ -110,7 +133,10 @@ export class ProviderCreditOffersComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     this.loadError = '';
-    this.creditOfferService.listMine().subscribe({
+    const request = this.providerId !== null
+      ? this.creditOfferService.listForProvider(this.providerId)
+      : this.creditOfferService.listMine();
+    request.subscribe({
       next: (offers) => {
         this.offers = offers;
         this.isLoading = false;
@@ -200,9 +226,15 @@ export class ProviderCreditOffersComponent implements OnInit {
     this.formError = '';
     this.serverErrors = {};
     const editing = this.editingId !== null;
-    const request = editing
-      ? this.creditOfferService.update(this.editingId as number, input)
-      : this.creditOfferService.create(input);
+    const providerId = this.providerId;
+    const offerId = this.editingId as number;
+    const request = providerId !== null
+      ? (editing
+        ? this.creditOfferService.updateForProvider(providerId, offerId, input)
+        : this.creditOfferService.createForProvider(providerId, input))
+      : (editing
+        ? this.creditOfferService.update(offerId, input)
+        : this.creditOfferService.create(input));
 
     request.subscribe({
       next: (saved) => {
@@ -227,7 +259,11 @@ export class ProviderCreditOffersComponent implements OnInit {
     const problem = getProblemDetails(err);
 
     if (problem?.code === 'unique_violation' && problem.field?.toLowerCase() === 'name') {
-      this.serverErrors = { name: 'Ya tienes una oferta con este nombre. Usa otro nombre.' };
+      this.serverErrors = {
+        name: this.isAdminContext
+          ? 'Este proveedor ya tiene una oferta con este nombre. Usa otro nombre.'
+          : 'Ya tienes una oferta con este nombre. Usa otro nombre.'
+      };
       return;
     }
 
@@ -252,7 +288,10 @@ export class ProviderCreditOffersComponent implements OnInit {
     this.togglingId = offer.id;
     this.actionMessage = '';
     this.actionError = '';
-    this.creditOfferService.setStatus(offer.id, !offer.isActive).subscribe({
+    const status = this.providerId !== null
+      ? this.creditOfferService.setStatusForProvider(this.providerId, offer.id, !offer.isActive)
+      : this.creditOfferService.setStatus(offer.id, !offer.isActive);
+    status.subscribe({
       next: (saved) => {
         this.offers = this.offers.map(o => (o.id === saved.id ? saved : o));
         this.togglingId = null;

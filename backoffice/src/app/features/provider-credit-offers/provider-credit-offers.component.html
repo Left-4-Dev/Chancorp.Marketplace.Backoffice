@@ -1,11 +1,15 @@
-<div class="offers-container">
+<div class="offers-container" [class.embedded]="isAdminContext">
   <div class="offers-header">
-    <div>
+    <div *ngIf="!isAdminContext">
       <h2>Ofertas de crédito</h2>
       <p class="subtitle">
         Define las cuotas en las que tus clientes pueden pagar los productos con precio visible.
       </p>
     </div>
+    <p class="subtitle" *ngIf="isAdminContext">
+      Cuotas en las que los clientes pueden pagar los productos con precio visible de este proveedor.
+      Solo las ofertas activas se muestran al pagar.
+    </p>
     <button class="btn btn-primary" type="button" (click)="openCreate()" *ngIf="!isFormOpen && !isLoading && !loadError">
       <span class="material-icons">add</span>
       Nueva oferta
@@ -109,21 +113,25 @@
   <!-- Empty state -->
   <div class="card empty-state" *ngIf="!isLoading && !loadError && offers.length === 0 && !isFormOpen">
     <span class="material-icons">payments</span>
-    <h3>Aún no tienes ofertas de crédito</h3>
-    <p>
+    <h3>{{ isAdminContext ? 'Este proveedor aún no tiene ofertas de crédito' : 'Aún no tienes ofertas de crédito' }}</h3>
+    <p *ngIf="!isAdminContext">
       Los clientes pueden elegir al pagar, en los productos con precio visible, solo las ofertas <strong>activas</strong>.
       Crea una oferta para permitirles pagar en cuotas definidas por ti; si no tienes ninguna activa, solo podrán pagar al contado.
     </p>
+    <p *ngIf="isAdminContext">
+      Los clientes pueden elegir al pagar, en los productos con precio visible, solo las ofertas <strong>activas</strong>.
+      Sin ofertas activas, solo podrán pagar al contado los productos de este proveedor.
+    </p>
     <button class="btn btn-primary" type="button" (click)="openCreate()">
       <span class="material-icons">add</span>
-      Crear mi primera oferta
+      {{ isAdminContext ? 'Crear la primera oferta' : 'Crear mi primera oferta' }}
     </button>
   </div>
 
   <!-- List -->
   <div class="card" *ngIf="!isLoading && !loadError && offers.length > 0">
     <p class="list-note" *ngIf="activeCount === 0">
-      Ninguna oferta está activa: tus clientes solo pueden pagar al contado.
+      {{ isAdminContext ? 'Ninguna oferta está activa: los clientes solo pueden pagar al contado.' : 'Ninguna oferta está activa: tus clientes solo pueden pagar al contado.' }}
     </p>
     <p class="list-note" *ngIf="activeCount > 0">
       Los clientes solo pueden elegir las ofertas activas al pagar los productos con precio visible.
