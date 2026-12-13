@@ -521,3 +521,26 @@
     align-items: flex-start;
   }
 }
+
+.btn-installment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.7rem;
+  background: #EDE9FE;
+  color: #5B4B8A;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+
+  .material-icons { font-size: 1rem; }
+  &:hover { background: #DDD6FE; }
+}
+
+.installment-panel-row > td {
+  padding: 0.5rem 0.75rem 1rem;
+  background: #fff;
+}

@@ -1,0 +1,139 @@
+<div class="panel">
+  <div class="error-message" *ngIf="error">
+    <span class="material-icons">error</span>
+    <span>{{ error }}</span>
+    <button type="button" class="msg-close" (click)="error = ''"><span class="material-icons">close</span></button>
+  </div>
+
+  <div class="panel-head">
+    <h6>Pagos de la cuota {{ installment.number }}</h6>
+    <span class="balance">Saldo: <strong>{{ balance | number:'1.2-2' }} {{ currencyCode }}</strong></span>
+    <button type="button" class="btn-small primary" *ngIf="payable && !formOpen" (click)="openForm()">
+      <span class="material-icons">add_card</span>
+      Registrar pago
+    </button>
+  </div>
+
+  <p class="hint" *ngIf="!payable && payableHint">{{ payableHint }}</p>
+
+  <!-- Registrar pago -->
+  <form class="record-form" *ngIf="formOpen" (ngSubmit)="submitPayment()">
+    <div class="error-message" *ngIf="formError">
+      <span class="material-icons">error</span>
+      <span>{{ formError }}</span>
+    </div>
+
+    <div class="form-grid">
+      <div class="field">
+        <label [attr.for]="'amount-' + installment.id">Monto *</label>
+        <div class="amount-row">
+          <input [id]="'amount-' + installment.id" name="amount" type="number" min="0.01" step="0.01"
+                 [(ngModel)]="form.amount" (ngModelChange)="onAmountInput()" [disabled]="saving">
+          <button type="button" class="link-btn" (click)="fillBalance()" [disabled]="saving">Saldo completo</button>
+        </div>
+      </div>
+      <div class="field">
+        <label [attr.for]="'paid-on-' + installment.id">Fecha del pago *</label>
+        <input [id]="'paid-on-' + installment.id" name="paidOn" type="date" [(ngModel)]="form.paidOn" [disabled]="saving">
+      </div>
+      <div class="field">
+        <label [attr.for]="'method-' + installment.id">Método *</label>
+        <select [id]="'method-' + installment.id" name="method" [(ngModel)]="form.paymentMethodCode" [disabled]="saving">
+          <option value="">{{ paymentMethods.length ? 'Elige un método' : 'Cargando...' }}</option>
+          <option *ngFor="let method of paymentMethods" [value]="method.code">{{ method.name }}</option>
+        </select>
+      </div>
+      <div class="field">
+        <label [attr.for]="'reference-' + installment.id">Referencia</label>
+        <input [id]="'reference-' + installment.id" name="reference" type="text" [maxlength]="maxReference"
+               placeholder="N.º de operación (opcional)" [(ngModel)]="form.reference" [disabled]="saving">
+      </div>
+    </div>
+
+    <div class="field">
+      <label [attr.for]="'file-' + installment.id">Comprobante (opcional)</label>
+      <div class="file-row">
+        <input #fileInput [id]="'file-' + installment.id" name="file" type="file" accept="image/jpeg,image/png,application/pdf"
+               (change)="onFileChosen($event)" [disabled]="saving">
+        <button type="button" class="link-btn" *ngIf="file" (click)="clearFile(fileInput)" [disabled]="saving">Quitar</button>
+      </div>
+      <span class="muted">JPG, PNG o PDF de hasta 5 MB.</span>
+    </div>
+
+    <div class="form-actions">
+      <button type="button" class="btn-small" (click)="closeForm()" [disabled]="saving">Cancelar</button>
+      <button type="submit" class="btn-small primary" [disabled]="saving">
+        {{ saving ? 'Registrando...' : 'Registrar pago' }}
+      </button>
+    </div>
+  </form>
+
+  <!-- Comprobantes y pagos -->
+  <div class="loading" *ngIf="loading">Cargando pagos...</div>
+
+  <div class="table-scroll" *ngIf="!loading && receipts.length > 0">
+    <table class="receipts-table">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Monto</th>
+          <th>Método</th>
+          <th>Estado</th>
+          <th>Comprobante</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let receipt of receipts; trackBy: trackReceipt">
+          <tr>
+            <td>{{ receipt.paidOn | date:'dd/MM/yyyy' }}</td>
+            <td>{{ receipt.amount | number:'1.2-2' }} {{ currencyCode }}</td>
+            <td>{{ methodLabel(receipt.paymentMethodCode) }}</td>
+            <td>
+              <span class="status-badge" [ngClass]="statusClass(receipt.status)">{{ receiptStatusLabel(receipt.status) }}</span>
+              <div class="rejection" *ngIf="receipt.status === 'rejected' && receipt.rejectionReason">
+                Motivo: {{ receipt.rejectionReason }}
+              </div>
+            </td>
+            <td>
+              <button type="button" class="link-btn" *ngIf="receipt.hasFile" (click)="openFile(receipt)" [disabled]="busyReceiptId !== null">
+                <span class="material-icons">attach_file</span> Ver archivo
+              </button>
+              <label class="link-btn" *ngIf="!receipt.hasFile" [class.disabled]="busyReceiptId !== null">
+                <span class="material-icons">upload_file</span> Adjuntar
+                <input type="file" hidden accept="image/jpeg,image/png,application/pdf"
+                       (change)="attachFile(receipt, $event)" [disabled]="busyReceiptId !== null">
+              </label>
+            </td>
+            <td>
+              <div class="row-actions" *ngIf="receipt.status === 'submitted' && rejectingId !== receipt.id">
+                <button type="button" class="btn-small primary" (click)="accept(receipt)" [disabled]="busyReceiptId !== null">
+                  {{ busyReceiptId === receipt.id ? 'Procesando...' : 'Aceptar' }}
+                </button>
+                <button type="button" class="btn-small danger" (click)="startReject(receipt)" [disabled]="busyReceiptId !== null">Rechazar</button>
+              </div>
+              <span class="muted" *ngIf="receipt.status !== 'submitted'">—</span>
+            </td>
+          </tr>
+          <tr class="reject-row" *ngIf="rejectingId === receipt.id">
+            <td colspan="6">
+              <div class="reject-box">
+                <label [attr.for]="'reject-' + receipt.id">Motivo del rechazo *</label>
+                <textarea [id]="'reject-' + receipt.id" rows="2" [maxlength]="maxReason" [(ngModel)]="rejectReason"
+                          placeholder="El cliente verá este motivo" [disabled]="busyReceiptId !== null"></textarea>
+                <div class="form-actions">
+                  <button type="button" class="btn-small" (click)="cancelReject()" [disabled]="busyReceiptId !== null">Cancelar</button>
+                  <button type="button" class="btn-small danger" (click)="confirmReject(receipt)" [disabled]="busyReceiptId !== null">
+                    {{ busyReceiptId === receipt.id ? 'Procesando...' : 'Rechazar comprobante' }}
+                  </button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="muted" *ngIf="!loading && receipts.length === 0 && !error">Todavía no hay pagos ni comprobantes en esta cuota.</p>
+</div>

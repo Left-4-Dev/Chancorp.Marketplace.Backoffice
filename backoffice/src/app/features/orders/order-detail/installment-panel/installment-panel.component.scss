@@ -1,0 +1,181 @@
+.panel {
+  padding: 0.9rem 1rem;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  color: #4B5563;
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+
+  h6 { margin: 0; font-size: 0.85rem; font-weight: 600; color: #2D2D2D; }
+  .balance { color: #4B5563; }
+  .btn-small { margin-left: auto; }
+}
+
+.error-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.75rem;
+  background: #FEE2E2;
+  border: 1px solid #FECACA;
+  border-radius: 8px;
+  color: #DC2626;
+
+  .material-icons { font-size: 1.1rem; }
+  .msg-close { margin-left: auto; background: transparent; border: none; color: inherit; cursor: pointer; padding: 0; }
+}
+
+.hint, .muted, .loading { margin: 0.25rem 0; color: #6B7280; font-size: 0.78rem; }
+
+.record-form {
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  padding: 0.9rem;
+  margin-bottom: 0.9rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+
+  label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #4B5563;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+
+  input[type='number'], input[type='date'], input[type='text'], select, textarea {
+    padding: 0.55rem 0.75rem;
+    border: 1.5px solid #E5E7EB;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-family: inherit;
+    background: #FAFBFC;
+    outline: none;
+    width: 100%;
+    box-sizing: border-box;
+
+    &:focus { border-color: #5B4B8A; box-shadow: 0 0 0 3px rgba(91, 75, 138, 0.1); }
+  }
+}
+
+.amount-row, .file-row { display: flex; align-items: center; gap: 0.5rem; }
+
+.form-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+.table-scroll { overflow-x: auto; }
+
+.receipts-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+
+  th, td { padding: 0.5rem 0.65rem; text-align: left; font-size: 0.78rem; vertical-align: top; }
+
+  th {
+    background: #EDE9FE;
+    color: #5B4B8A;
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.68rem;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+
+  td { border-bottom: 1px solid #E5E7EB; }
+}
+
+.rejection { margin-top: 0.3rem; color: #DC2626; font-size: 0.75rem; }
+
+.status-badge {
+  display: inline-flex;
+  padding: 0.2rem 0.6rem;
+  border-radius: 20px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+
+  &.state-pending { background: #FEF3C7; color: #D97706; }
+  &.state-processing { background: #EDE9FE; color: #5B4B8A; }
+  &.state-delivered { background: #D1FAE5; color: #059669; }
+  &.state-cancelled { background: #FEE2E2; color: #DC2626; }
+  &.state-default { background: #F3F4F6; color: #6B7280; }
+}
+
+.row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+.reject-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+
+  label { font-size: 0.72rem; font-weight: 600; color: #4B5563; text-transform: uppercase; }
+  textarea {
+    padding: 0.55rem 0.75rem;
+    border: 1.5px solid #E5E7EB;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-family: inherit;
+    resize: vertical;
+  }
+}
+
+.btn-small {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  background: #F5F6FA;
+  color: #4B5563;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+
+  .material-icons { font-size: 1rem; }
+  &:hover:not(:disabled) { background: #E5E7EB; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  &.primary { background: linear-gradient(135deg, #5B4B8A 0%, #7B68A6 100%); border: none; color: #fff; &:hover:not(:disabled) { background: #5B4B8A; } }
+  &.danger { background: #FEE2E2; border-color: #FECACA; color: #DC2626; &:hover:not(:disabled) { background: #FECACA; } }
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: #5B4B8A;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  .material-icons { font-size: 1rem; }
+  &:hover:not(:disabled) { text-decoration: underline; }
+  &:disabled, &.disabled { opacity: 0.5; cursor: not-allowed; }
+}

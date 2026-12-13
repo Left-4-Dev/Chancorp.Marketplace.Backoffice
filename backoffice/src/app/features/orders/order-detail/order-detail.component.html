@@ -160,7 +160,7 @@
           </div>
           <ng-template #noPayments><p class="muted">Sin pagos registrados.</p></ng-template>
 
-          <!-- Plan de crédito (solo lectura) -->
+          <!-- Plan de crédito: cuotas con sus pagos y comprobantes -->
           <ng-container *ngIf="part.creditPlan as plan">
             <h5 class="section-title"><span class="material-icons">credit_score</span> Crédito del proveedor</h5>
             <div class="plan-summary">
@@ -181,16 +181,35 @@
                     <th>Monto</th>
                     <th>Pagado</th>
                     <th>Estado</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr *ngFor="let installment of plan.installments">
-                    <td>{{ installment.number }}</td>
-                    <td>{{ installment.dueDate | date:'dd/MM/yyyy' }}</td>
-                    <td>{{ installment.amount | number:'1.2-2' }}</td>
-                    <td>{{ installment.paidAmount | number:'1.2-2' }}</td>
-                    <td><span class="status-badge" [ngClass]="statusClass(installment.status)">{{ installmentStatusLabel(installment.status) }}</span></td>
-                  </tr>
+                  <ng-container *ngFor="let installment of plan.installments; trackBy: trackInstallment">
+                    <tr>
+                      <td>{{ installment.number }}</td>
+                      <td>{{ installment.dueDate | date:'dd/MM/yyyy' }}</td>
+                      <td>{{ installment.amount | number:'1.2-2' }}</td>
+                      <td>{{ installment.paidAmount | number:'1.2-2' }}</td>
+                      <td><span class="status-badge" [ngClass]="statusClass(installment.status)">{{ installmentStatusLabel(installment.status) }}</span></td>
+                      <td>
+                        <button type="button" class="btn-installment" (click)="toggleInstallment(installment)"
+                                [attr.aria-expanded]="expandedInstallmentId === installment.id">
+                          <span class="material-icons">{{ expandedInstallmentId === installment.id ? 'expand_less' : 'payments' }}</span>
+                          {{ expandedInstallmentId === installment.id ? 'Ocultar' : 'Pagos' }}
+                        </button>
+                      </td>
+                    </tr>
+                    <tr class="installment-panel-row" *ngIf="expandedInstallmentId === installment.id">
+                      <td colspan="6">
+                        <app-installment-panel
+                          [installment]="installment"
+                          [currencyCode]="order.currencyCode"
+                          (changed)="onInstallmentChanged($event)">
+                        </app-installment-panel>
+                      </td>
+                    </tr>
+                  </ng-container>
                 </tbody>
               </table>
             </div>

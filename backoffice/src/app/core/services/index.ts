@@ -15,3 +15,4 @@ export * from './auth.service';
 export * from './notification.service';
 export * from './credit-offer.service';
 export * from './quote.service';
+export * from './installment.service';

@@ -6,7 +6,8 @@ import {
   OrderDetailDto,
   ProviderListItemDto,
   ProviderOrderAction,
-  ProviderOrderDto
+  ProviderOrderDto,
+  CreditInstallmentDto
 } from '../../../core/models';
 import { OrderService } from '../../../core/services';
 import { getErrorMessage } from '../../../core/utils/http-error';
@@ -83,6 +84,9 @@ export class OrderDetailComponent implements OnInit {
   actionError = '';
   form = { reason: '', carrier: '', trackingNumber: '', estimatedDeliveryDate: '', reference: '' };
 
+  /** Installment whose payments panel is open (one at a time). */
+  expandedInstallmentId: number | null = null;
+
   constructor(
     private orderService: OrderService,
     private cdr: ChangeDetectorRef
@@ -122,6 +126,24 @@ export class OrderDetailComponent implements OnInit {
         // The error of the change is already shown; keep the last known detail.
       }
     });
+  }
+
+  // ======== Cuotas ========
+
+  toggleInstallment(installment: CreditInstallmentDto): void {
+    this.expandedInstallmentId = this.expandedInstallmentId === installment.id ? null : installment.id;
+  }
+
+  /** Keeps the open panel alive when a reload replaces the installment objects. */
+  trackInstallment(_: number, installment: CreditInstallmentDto): number {
+    return installment.id;
+  }
+
+  /** A payment or receipt changed: reload the order so the installment statuses and paid amounts refresh. */
+  onInstallmentChanged(notice: string): void {
+    if (notice) this.notice = notice;
+    this.changed.emit();
+    this.refresh();
   }
 
   // ======== Etiquetas ========
