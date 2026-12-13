@@ -143,9 +143,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }
     });
 
-    this.reviewService.getPaginated(1, 1, providerId).subscribe({
-      next: (res) => {
-        this.metrics[2] = { ...this.metrics[2], value: res.data?.totalCount ?? 0, loading: false };
+    // The provider's own review list (any status) is keyset paged too: count one page, `+` when more remain.
+    this.reviewService.listMine({ limit: 100 }).subscribe({
+      next: (page) => {
+        const count = page.items.length;
+        this.metrics[2] = { ...this.metrics[2], value: page.nextCursor === null ? count : `${count}+`, loading: false };
         this.checkAllLoaded();
       },
       error: () => {

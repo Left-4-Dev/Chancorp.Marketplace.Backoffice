@@ -1,8 +1,12 @@
 <div class="page-container">
   <div class="page-header">
     <div class="header-info">
-      <h2>Comentarios</h2>
-      <p>Listado de comentarios de productos (excluye pendientes de aprobación)</p>
+      <h2>{{ isQueue ? 'Reviews Pendientes de Aprobación' : 'Comentarios' }}</h2>
+      <p>
+        {{ isQueue
+          ? 'Aprueba o rechaza las reviews de productos; cambia el estado para ver también las ya moderadas'
+          : 'Todas las reviews de productos, en cualquier estado; puedes aprobarlas o rechazarlas' }}
+      </p>
     </div>
   </div>
 
@@ -23,24 +27,28 @@
     </div>
     <div class="filters-grid">
       <div class="filter-group">
+        <label>Estado</label>
+        <select [(ngModel)]="statusFilter">
+          <option value="">Todos</option>
+          <option *ngFor="let option of statusOptions" [value]="option.value">{{ option.label }}</option>
+        </select>
+      </div>
+      <div class="filter-group">
         <label>Proveedor</label>
         <select [(ngModel)]="selectedProviderId" [disabled]="loadingProviders">
-          <option [ngValue]="null">{{ loadingProviders ? 'Cargando...' : '-- Todos los proveedores --' }}</option>
+          <option [ngValue]="null">{{ loadingProviders ? 'Cargando...' : 'Todos' }}</option>
           <option *ngFor="let provider of providers" [ngValue]="provider.id">
             {{ provider.tradeName || provider.legalName }}
           </option>
         </select>
       </div>
       <div class="filter-group">
-        <label>Fecha Inicio</label>
-        <input type="date" [(ngModel)]="startDate">
-      </div>
-      <div class="filter-group">
-        <label>Fecha Fin</label>
-        <input type="date" [(ngModel)]="endDate">
+        <label>ID de producto</label>
+        <input type="number" min="1" step="1" [(ngModel)]="productIdFilter" placeholder="Todos" (keyup.enter)="search()">
       </div>
       <div class="filter-action">
-        <button class="btn-search" [disabled]="loading" (click)="searchReviews()">
+        <button class="btn-clear" [disabled]="loading" (click)="clearFilters()">Limpiar</button>
+        <button class="btn-search" [disabled]="loading" (click)="search()">
           <span class="material-icons">search</span>
           Buscar
         </button>
@@ -49,14 +57,14 @@
   </div>
 
   <!-- Tabla de resultados -->
-  <div class="table-card" *ngIf="hasSearched">
+  <div class="table-card">
     <div class="table-toolbar">
       <div class="toolbar-info">
-        <span class="result-count" *ngIf="totalCount > 0">
-          {{ totalCount }} comentario{{ totalCount !== 1 ? 's' : '' }}
+        <span class="result-count" *ngIf="reviews.length > 0">
+          {{ reviews.length }} review{{ reviews.length !== 1 ? 's' : '' }} cargada{{ reviews.length !== 1 ? 's' : '' }}{{ nextCursor !== null ? ' (hay más)' : '' }}
         </span>
-        <span class="result-count" *ngIf="totalCount === 0 && !loading">
-          No se encontraron comentarios
+        <span class="result-count" *ngIf="reviews.length === 0 && !loading">
+          Sin resultados
         </span>
       </div>
       <div class="toolbar-actions">
@@ -75,91 +83,90 @@
       <table class="data-table" *ngIf="reviews.length > 0">
         <thead>
           <tr>
-            <th>Comentario</th>
+            <th>Review</th>
             <th>Calificación</th>
             <th>Estado</th>
             <th>Cliente</th>
-            <th>Producto ID</th>
+            <th>Producto</th>
             <th>Fecha</th>
+            <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let review of reviews">
+          <tr *ngFor="let review of reviews" [class.processing]="processingId === review.id">
             <td class="review-cell">
-              <div class="review-subject">{{ review.subject }}</div>
-              <div class="review-description">{{ review.description }}</div>
+              <div class="review-subject">{{ review.title || 'Sin título' }}</div>
+              <div class="review-description" *ngIf="review.body">{{ review.body }}</div>
             </td>
             <td>
               <div class="review-rating">
                 <span
-                  *ngFor="let star of getRatingStars(review.rating)"
+                  *ngFor="let star of stars"
                   class="material-icons star"
-                  [class.filled]="star <= review.rating"
-                  [class.half]="star > review.rating && star - 0.5 <= review.rating">
-                  {{ star <= review.rating ? 'star' : (star - 0.5 <= review.rating ? 'star_half' : 'star_border') }}
+                  [class.filled]="star <= review.rating">
+                  {{ star <= review.rating ? 'star' : 'star_border' }}
                 </span>
                 <span class="rating-value">{{ review.rating }}</span>
               </div>
             </td>
             <td>
-              <span class="state-badge" [ngClass]="getStateBadgeClass(review.approvedState)">
-                {{ getStateLabel(review.approvedState) }}
+              <span class="state-badge" [ngClass]="statusClass(review.moderationStatus)">
+                {{ statusLabel(review.moderationStatus) }}
               </span>
+              <div class="moderated-at" *ngIf="review.moderatedAt">
+                {{ review.moderatedAt | date:'dd/MM/yyyy HH:mm' }}
+              </div>
             </td>
             <td>
-              <span class="client-badge">Cliente #{{ review.clientId }}</span>
+              <span class="client-badge">{{ review.authorName }}</span>
             </td>
             <td>
-              <span class="product-id-badge">{{ review.productId }}</span>
+              <div class="product-name">{{ review.productName }}</div>
+              <span class="product-id-badge">#{{ review.productId }}</span>
             </td>
             <td>
               {{ review.createdAt | date:'dd/MM/yyyy HH:mm' }}
+            </td>
+            <td>
+              <div class="review-actions">
+                <button
+                  class="btn-approve"
+                  *ngIf="review.moderationStatus !== 'approved'"
+                  (click)="approve(review)"
+                  [disabled]="processingId !== null"
+                  title="Aprobar review">
+                  <span class="material-icons">check_circle</span>
+                  Aprobar
+                </button>
+                <button
+                  class="btn-deny"
+                  *ngIf="review.moderationStatus !== 'rejected'"
+                  (click)="reject(review)"
+                  [disabled]="processingId !== null"
+                  title="Rechazar review">
+                  <span class="material-icons">cancel</span>
+                  Rechazar
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>
       </table>
 
-      <div class="empty-state" *ngIf="reviews.length === 0 && !loading">
-        <span class="material-icons">comment</span>
-        <h4>Sin comentarios</h4>
-        <p>No se encontraron comentarios con los filtros seleccionados</p>
+      <div class="empty-state" *ngIf="reviews.length === 0 && !loading && nextCursor === null">
+        <span class="material-icons">{{ statusFilter === 'pending' ? 'verified' : 'comment' }}</span>
+        <h4>{{ statusFilter === 'pending' ? 'Sin reviews pendientes' : 'Sin reviews' }}</h4>
+        <p>No se encontraron reviews con los filtros seleccionados</p>
       </div>
     </div>
 
-    <div class="pagination" *ngIf="totalPages > 1">
-      <div class="pagination-info">
-        Página {{ currentPage }} de {{ totalPages }}
-      </div>
+    <div class="pagination" *ngIf="nextCursor !== null">
+      <div class="pagination-info">{{ reviews.length }} reviews cargadas</div>
       <div class="pagination-controls">
-        <button
-          class="page-btn"
-          [disabled]="currentPage === 1"
-          (click)="changePage(currentPage - 1)">
-          <span class="material-icons">chevron_left</span>
-        </button>
-        <button
-          *ngFor="let page of getPages()"
-          class="page-btn"
-          [class.active]="page === currentPage"
-          (click)="changePage(page)">
-          {{ page }}
-        </button>
-        <button
-          class="page-btn"
-          [disabled]="currentPage === totalPages"
-          (click)="changePage(currentPage + 1)">
-          <span class="material-icons">chevron_right</span>
+        <button class="btn-secondary" (click)="loadMore()" [disabled]="loadingMore">
+          {{ loadingMore ? 'Cargando...' : 'Cargar más' }}
         </button>
       </div>
     </div>
-  </div>
-
-  <!-- Estado inicial antes de buscar -->
-  <div class="initial-state" *ngIf="!hasSearched">
-    <div class="initial-icon">
-      <span class="material-icons">forum</span>
-    </div>
-    <h4>Comentarios de productos</h4>
-    <p>Presione "Buscar" para ver todos los comentarios, o aplique filtros opcionales</p>
   </div>
 </div>

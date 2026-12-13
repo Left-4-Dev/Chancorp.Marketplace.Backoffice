@@ -1,7 +1,17 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { ReviewDto, ProviderListItemDto } from '../../core/models';
-import { ReviewService, ProviderService } from '../../core/services';
+import { ActivatedRoute } from '@angular/router';
+import { ProviderListItemDto, ReviewCardDto, ReviewModerationStatus } from '../../core/models';
+import { ProviderService, ReviewService } from '../../core/services';
+import { getErrorMessage } from '../../core/utils/http-error';
+import { RATING_STARS, REVIEW_STATUS_OPTIONS, reviewStatusClass, reviewStatusLabel } from './review-labels';
 
+/** Rows requested per keyset page. */
+const PAGE_LIMIT = 20;
+
+/**
+ * Admin review moderation (`GET api/reviews`): one screen for the pending queue and the full list.
+ * The route data `initialStatus` picks the starting status filter (`pending` for the queue, empty for every status).
+ */
 @Component({
   selector: 'app-reviews',
   templateUrl: './reviews.component.html',
@@ -9,32 +19,56 @@ import { ReviewService, ProviderService } from '../../core/services';
   standalone: false
 })
 export class ReviewsComponent implements OnInit {
-  reviews: ReviewDto[] = [];
+  reviews: ReviewCardDto[] = [];
   loading = false;
+  loadingMore = false;
   error = '';
 
-  // Filtros
+  /** Cursor of the next page; null when the last page was loaded. */
+  nextCursor: string | number | null = null;
+
+  // Filtros (todos opcionales; la API no devuelve totales)
   providers: ProviderListItemDto[] = [];
   loadingProviders = false;
   selectedProviderId: number | null = null;
-  startDate = '';
-  endDate = '';
-  hasSearched = false;
+  productIdFilter: number | null = null;
+  statusFilter: ReviewModerationStatus | '' = '';
 
-  // Paginación
-  currentPage = 1;
-  pageSize = 10;
-  totalPages = 1;
-  totalCount = 0;
+  readonly statusOptions = REVIEW_STATUS_OPTIONS;
+  readonly stars = RATING_STARS;
+  readonly statusClass = reviewStatusClass;
+  readonly statusLabel = reviewStatusLabel;
+
+  /** Review being approved or rejected. */
+  processingId: number | null = null;
+
+  /** Status the screen starts with and "Limpiar" goes back to. */
+  private initialStatus: ReviewModerationStatus | '' = '';
+  /** Ignores the answers of requests that a newer search already replaced. */
+  private generation = 0;
 
   constructor(
     private reviewService: ReviewService,
     private providerService: ProviderService,
+    private route: ActivatedRoute,
     private cdr: ChangeDetectorRef
   ) {}
 
+  get isQueue(): boolean {
+    return this.initialStatus === 'pending';
+  }
+
   ngOnInit(): void {
+    // `data` of the lazy parent route is inherited by the module's empty-path route; read the whole chain to be safe.
+    const fromRoute = this.route.snapshot.pathFromRoot
+      .map(snapshot => snapshot.data['initialStatus'])
+      .filter(value => value !== undefined)
+      .pop();
+    this.initialStatus = fromRoute === 'pending' ? 'pending' : '';
+    this.statusFilter = this.initialStatus;
+
     this.loadProviders();
+    this.loadReviews();
   }
 
   loadProviders(): void {
@@ -46,89 +80,134 @@ export class ReviewsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
+        // The provider filter is optional; the list still works without it.
         this.loadingProviders = false;
         this.cdr.detectChanges();
       }
     });
   }
 
-  searchReviews(): void {
-    this.currentPage = 1;
+  private query() {
+    return {
+      status: this.statusFilter,
+      providerId: this.selectedProviderId,
+      productId: this.productIdFilter,
+      limit: PAGE_LIMIT
+    };
+  }
+
+  /** The product filter is a numeric id; catch an invalid one before the request. */
+  private filterError(): string {
+    const id = this.productIdFilter;
+    if (id !== null && (!Number.isInteger(id) || id <= 0)) {
+      return 'El ID de producto debe ser un número entero positivo.';
+    }
+    return '';
+  }
+
+  search(): void {
+    const invalid = this.filterError();
+    if (invalid) {
+      this.error = invalid;
+      return;
+    }
     this.loadReviews();
   }
 
+  clearFilters(): void {
+    this.statusFilter = this.initialStatus;
+    this.selectedProviderId = null;
+    this.productIdFilter = null;
+    this.loadReviews();
+  }
+
+  /** Loads the first page for the current filters (replaces the loaded rows). */
   loadReviews(): void {
+    const generation = ++this.generation;
     this.loading = true;
     this.error = '';
-    this.hasSearched = true;
+    this.nextCursor = null;
 
-    const startIso = this.startDate ? `${this.startDate}T00:00:00` : undefined;
-    const endIso = this.endDate ? `${this.endDate}T23:59:59` : undefined;
-
-    this.reviewService.getPaginated(
-      this.currentPage,
-      this.pageSize,
-      this.selectedProviderId || undefined,
-      startIso,
-      endIso
-    ).subscribe({
-      next: (response) => {
-        if (response.success && response.data) {
-          this.reviews = response.data.items;
-          this.currentPage = response.data.pageNumber;
-          this.totalPages = response.data.totalPages;
-          this.totalCount = response.data.totalCount;
-        } else {
-          this.reviews = [];
-          this.totalCount = 0;
-          this.totalPages = 1;
-          this.error = response.mensaje || 'Error al cargar comentarios';
-        }
+    this.reviewService.list(this.query()).subscribe({
+      next: (page) => {
+        if (generation !== this.generation) return;
+        this.reviews = page.items;
+        this.nextCursor = page.nextCursor;
         this.loading = false;
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.error = 'Error de conexión al cargar comentarios';
+        if (generation !== this.generation) return;
+        this.reviews = [];
+        this.error = getErrorMessage(err, 'Error al cargar reviews');
         this.loading = false;
         this.cdr.detectChanges();
-        console.error(err);
       }
     });
   }
 
-  changePage(page: number): void {
-    if (page < 1 || page > this.totalPages) return;
-    this.currentPage = page;
-    this.loadReviews();
+  /** Appends the next keyset page. */
+  loadMore(): void {
+    if (this.nextCursor === null || this.loadingMore) return;
+
+    const generation = this.generation;
+    this.loadingMore = true;
+    this.reviewService.list({ ...this.query(), after: this.nextCursor }).subscribe({
+      next: (page) => {
+        if (generation !== this.generation) return;
+        this.reviews = [...this.reviews, ...page.items];
+        this.nextCursor = page.nextCursor;
+        this.loadingMore = false;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        if (generation !== this.generation) return;
+        this.error = getErrorMessage(err, 'Error al cargar más reviews');
+        this.loadingMore = false;
+        this.cdr.detectChanges();
+      }
+    });
   }
 
-  getPages(): number[] {
-    const pages: number[] = [];
-    const start = Math.max(1, this.currentPage - 2);
-    const end = Math.min(this.totalPages, this.currentPage + 2);
-    for (let i = start; i <= end; i++) {
-      pages.push(i);
-    }
-    return pages;
+  approve(review: ReviewCardDto): void {
+    this.moderate(review, 'approved');
   }
 
-  getRatingStars(rating: number): number[] {
-    return Array(5).fill(0).map((_, i) => i + 1);
+  reject(review: ReviewCardDto): void {
+    this.moderate(review, 'rejected');
   }
 
-  getStateBadgeClass(state: string): string {
-    switch (state) {
-      case 'Approved': return 'badge-approved';
-      case 'Denied': return 'badge-denied';
-      default: return 'badge-default';
-    }
-  }
+  /**
+   * PATCH moderation. The row is updated in place (or dropped when it no longer matches the status filter),
+   * so the keyset position of the list is kept.
+   */
+  private moderate(review: ReviewCardDto, status: 'approved' | 'rejected'): void {
+    if (this.processingId !== null) return;
 
-  getStateLabel(state: string): string {
-    switch (state) {
-      case 'Approved': return 'Aprobado';
-      case 'Denied': return 'Denegado';
-      default: return state;
-    }
+    this.processingId = review.id;
+    this.error = '';
+    this.reviewService.moderate(review.id, status).subscribe({
+      next: (result) => {
+        this.processingId = null;
+        const moderatedAt = new Date().toISOString();
+        const matchesFilter = !this.statusFilter || result.moderationStatus === this.statusFilter;
+        this.reviews = matchesFilter
+          ? this.reviews.map(item =>
+              item.id === review.id ? { ...item, moderationStatus: result.moderationStatus, moderatedAt } : item)
+          : this.reviews.filter(item => item.id !== review.id);
+
+        // Dropping the last loaded row must not leave an empty list while more pages exist.
+        if (this.reviews.length === 0 && this.nextCursor !== null) {
+          this.loadMore();
+        } else {
+          this.cdr.detectChanges();
+        }
+      },
+      error: (err) => {
+        this.processingId = null;
+        this.error = getErrorMessage(err, 'Error al actualizar la review');
+        this.cdr.detectChanges();
+      }
+    });
   }
 }

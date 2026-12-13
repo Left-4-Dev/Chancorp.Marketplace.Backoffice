@@ -1,116 +1,187 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { ReviewDto } from '../../core/models';
-import { ReviewService, RoleService } from '../../core/services';
+import { ProductCardDto, ReviewCardDto, ReviewModerationStatus } from '../../core/models';
+import { ProductService, ReviewService } from '../../core/services';
+import { getErrorMessage } from '../../core/utils/http-error';
+import {
+  RATING_STARS,
+  REPORT_REASON_MAX_LENGTH,
+  REVIEW_STATUS_OPTIONS,
+  reviewStatusClass,
+  reviewStatusLabel
+} from '../reviews/review-labels';
 
+/** Rows requested per keyset page. */
+const PAGE_LIMIT = 20;
+
+/**
+ * Provider view of the reviews of its own products (`GET api/providers/me/reviews`).
+ * Providers cannot moderate: they can only report a review with a reason (`POST api/reviews/{id}/report`),
+ * which notifies the admins and leaves the review unchanged.
+ */
 @Component({
   selector: 'app-provider-reviews',
   templateUrl: './provider-reviews.component.html',
-  styleUrls: ['./provider-reviews.component.scss'],
+  styleUrls: ['../reviews/reviews.component.scss', './provider-reviews.component.scss'],
   standalone: false
 })
 export class ProviderReviewsComponent implements OnInit {
-  reviews: ReviewDto[] = [];
+  reviews: ReviewCardDto[] = [];
   loading = false;
+  loadingMore = false;
   error = '';
+  notice = '';
 
-  providerId!: number;
+  /** Cursor of the next page; null when the last page was loaded. */
+  nextCursor: string | number | null = null;
 
-  // Filtros (sin proveedor, ya está fijo por sesión)
-  startDate = '';
-  endDate = '';
-  hasSearched = false;
+  // Filtros (el proveedor sale del token, no se envía)
+  statusFilter: ReviewModerationStatus | '' = '';
+  productIdFilter: number | null = null;
+  products: ProductCardDto[] = [];
+  loadingProducts = false;
 
-  // Paginación
-  currentPage = 1;
-  pageSize = 10;
-  totalPages = 1;
-  totalCount = 0;
+  readonly statusOptions = REVIEW_STATUS_OPTIONS;
+  readonly stars = RATING_STARS;
+  readonly statusClass = reviewStatusClass;
+  readonly statusLabel = reviewStatusLabel;
+  readonly maxReason = REPORT_REASON_MAX_LENGTH;
+
+  /** Review whose report dialog is open. */
+  reporting: ReviewCardDto | null = null;
+  reason = '';
+  reportBusy = false;
+  reportError = '';
+  /** Reviews reported in this session: the API has no "reported" flag, so only this session can tell. */
+  private reportedIds = new Set<number>();
+
+  /** Ignores the answers of requests that a newer search already replaced. */
+  private generation = 0;
 
   constructor(
     private reviewService: ReviewService,
-    private roleService: RoleService,
+    private productService: ProductService,
     private cdr: ChangeDetectorRef
   ) {}
 
   ngOnInit(): void {
-    this.providerId = this.roleService.providerId;
-  }
-
-  searchReviews(): void {
-    this.currentPage = 1;
+    this.loadProducts();
     this.loadReviews();
   }
 
-  loadReviews(): void {
-    this.loading = true;
-    this.error = '';
-    this.hasSearched = true;
-
-    const startIso = this.startDate ? `${this.startDate}T00:00:00` : undefined;
-    const endIso = this.endDate ? `${this.endDate}T23:59:59` : undefined;
-
-    this.reviewService.getPaginated(
-      this.currentPage,
-      this.pageSize,
-      this.providerId,
-      startIso,
-      endIso
-    ).subscribe({
-      next: (response) => {
-        if (response.success && response.data) {
-          this.reviews = response.data.items;
-          this.currentPage = response.data.pageNumber;
-          this.totalPages = response.data.totalPages;
-          this.totalCount = response.data.totalCount;
-        } else {
-          this.reviews = [];
-          this.totalCount = 0;
-          this.totalPages = 1;
-          this.error = response.mensaje || 'Error al cargar comentarios';
-        }
-        this.loading = false;
+  loadProducts(): void {
+    this.loadingProducts = true;
+    this.productService.listMine({ limit: 100 }).subscribe({
+      next: (page) => {
+        this.products = page.items;
+        this.loadingProducts = false;
         this.cdr.detectChanges();
       },
-      error: (err) => {
-        this.error = 'Error de conexión al cargar comentarios';
-        this.loading = false;
+      error: () => {
+        // The product filter is optional; the list still works without it.
+        this.loadingProducts = false;
         this.cdr.detectChanges();
-        console.error(err);
       }
     });
   }
 
-  changePage(page: number): void {
-    if (page < 1 || page > this.totalPages) return;
-    this.currentPage = page;
+  private query() {
+    return { status: this.statusFilter, productId: this.productIdFilter, limit: PAGE_LIMIT };
+  }
+
+  clearFilters(): void {
+    this.statusFilter = '';
+    this.productIdFilter = null;
     this.loadReviews();
   }
 
-  getPages(): number[] {
-    const pages: number[] = [];
-    const start = Math.max(1, this.currentPage - 2);
-    const end = Math.min(this.totalPages, this.currentPage + 2);
-    for (let i = start; i <= end; i++) pages.push(i);
-    return pages;
+  /** Loads the first page for the current filters (replaces the loaded rows). */
+  loadReviews(): void {
+    const generation = ++this.generation;
+    this.loading = true;
+    this.error = '';
+    this.nextCursor = null;
+
+    this.reviewService.listMine(this.query()).subscribe({
+      next: (page) => {
+        if (generation !== this.generation) return;
+        this.reviews = page.items;
+        this.nextCursor = page.nextCursor;
+        this.loading = false;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        if (generation !== this.generation) return;
+        this.reviews = [];
+        this.error = getErrorMessage(err, 'Error al cargar comentarios');
+        this.loading = false;
+        this.cdr.detectChanges();
+      }
+    });
   }
 
-  getRatingStars(rating: number): number[] {
-    return Array(5).fill(0).map((_, i) => i + 1);
+  /** Appends the next keyset page. */
+  loadMore(): void {
+    if (this.nextCursor === null || this.loadingMore) return;
+
+    const generation = this.generation;
+    this.loadingMore = true;
+    this.reviewService.listMine({ ...this.query(), after: this.nextCursor }).subscribe({
+      next: (page) => {
+        if (generation !== this.generation) return;
+        this.reviews = [...this.reviews, ...page.items];
+        this.nextCursor = page.nextCursor;
+        this.loadingMore = false;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        if (generation !== this.generation) return;
+        this.error = getErrorMessage(err, 'Error al cargar más comentarios');
+        this.loadingMore = false;
+        this.cdr.detectChanges();
+      }
+    });
   }
 
-  getStateBadgeClass(state: string): string {
-    switch (state) {
-      case 'Approved': return 'badge-approved';
-      case 'Denied': return 'badge-denied';
-      default: return 'badge-default';
-    }
+  wasReported(review: ReviewCardDto): boolean {
+    return this.reportedIds.has(review.id);
   }
 
-  getStateLabel(state: string): string {
-    switch (state) {
-      case 'Approved': return 'Aprobado';
-      case 'Denied': return 'Denegado';
-      default: return state;
-    }
+  openReport(review: ReviewCardDto): void {
+    this.reporting = review;
+    this.reason = '';
+    this.reportError = '';
+    this.reportBusy = false;
+  }
+
+  closeReport(): void {
+    if (this.reportBusy) return;
+    this.reporting = null;
+  }
+
+  get canSubmitReport(): boolean {
+    return !this.reportBusy && this.reason.trim().length > 0 && this.reason.trim().length <= this.maxReason;
+  }
+
+  /** Confirms the report dialog: sends the reason and shows the API result. */
+  submitReport(): void {
+    const review = this.reporting;
+    if (!review || !this.canSubmitReport) return;
+
+    this.reportBusy = true;
+    this.reportError = '';
+    this.reviewService.report(review.id, this.reason.trim()).subscribe({
+      next: () => {
+        this.reportedIds.add(review.id);
+        this.reportBusy = false;
+        this.reporting = null;
+        this.notice = 'Reporte enviado. Los administradores revisarán la review; mientras tanto no cambia.';
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.reportBusy = false;
+        this.reportError = getErrorMessage(err, 'No se pudo enviar el reporte');
+        this.cdr.detectChanges();
+      }
+    });
   }
 }

@@ -62,7 +62,6 @@ export class SidebarComponent implements OnInit, OnDestroy {
       label: 'Reviews',
       icon: 'rate_review',
       children: [
-        // { label: 'Pendiente de Aprobación', icon: 'pending_actions', route: '/provider/pending-reviews' },
         { label: 'Comentarios', icon: 'forum', route: '/provider/reviews' }
       ]
     },

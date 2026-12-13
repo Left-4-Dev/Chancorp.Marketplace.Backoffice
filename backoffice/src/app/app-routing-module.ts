@@ -45,9 +45,11 @@ const routes: Routes = [
         path: 'orders', 
         loadChildren: () => import('./features/orders/orders.module').then(m => m.OrdersModule) 
       },
+      // One moderation screen: the pending queue (status filter starts at `pending`) and the list of every status.
       { 
         path: 'pending-reviews', 
-        loadChildren: () => import('./features/pending-reviews/pending-reviews.module').then(m => m.PendingReviewsModule) 
+        data: { initialStatus: 'pending' },
+        loadChildren: () => import('./features/reviews/reviews.module').then(m => m.ReviewsModule) 
       },
       { 
         path: 'reviews', 
@@ -64,10 +66,8 @@ const routes: Routes = [
         path: 'provider/search-orders', 
         loadChildren: () => import('./features/provider-search-orders/provider-search-orders.module').then(m => m.ProviderSearchOrdersModule) 
       },
-      { 
-        path: 'provider/pending-reviews', 
-        loadChildren: () => import('./features/provider-pending-reviews/provider-pending-reviews.module').then(m => m.ProviderPendingReviewsModule) 
-      },
+      // Providers can no longer moderate (they report reviews); old links land on the review list.
+      { path: 'provider/pending-reviews', redirectTo: 'provider/reviews', pathMatch: 'full' },
       { 
         path: 'provider/reviews', 
         loadChildren: () => import('./features/provider-reviews/provider-reviews.module').then(m => m.ProviderReviewsModule) 
