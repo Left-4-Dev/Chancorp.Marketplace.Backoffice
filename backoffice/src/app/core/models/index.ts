@@ -1,4 +1,6 @@
 export * from './api-response.model';
+export * from './page.model';
+export * from './problem-details.model';
 export * from './paginated-data.model';
 export * from './category.model';
 export * from './subcategory.model';

@@ -49,20 +49,14 @@ export class LoginComponent implements OnInit, OnDestroy, AfterViewInit {
       this.loading = false;
       this.cdr.detectChanges();
 
-      // Si ya está logueado, sincronizar y redirigir
-      if (this.clerkService.isSignedIn) {
-        this.syncAndRedirect();
-        return;
+      // Message left by the auth guard when it sent the user back here (blocked, no access...)
+      this.error = this.authService.consumeNotice() ?? '';
+
+      if (!this.clerkService.isSignedIn) {
+        this.mountSignIn();
       }
 
-      // Montar el formulario de sign-in de Clerk
-      setTimeout(() => {
-        if (this.signInContainer?.nativeElement) {
-          this.clerkService.mountSignIn(this.signInContainer.nativeElement);
-        }
-      });
-
-      // Escuchar cuando el usuario se loguee
+      // Already signed in: emits right away and syncs; otherwise fires once the user signs in.
       this.signedInSub = this.clerkService.isSignedIn$.subscribe(signedIn => {
         if (signedIn && !this.syncing) {
           this.syncAndRedirect();
@@ -75,55 +69,35 @@ export class LoginComponent implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  private syncAndRedirect(): void {
-    this.syncing = true;
-    this.error = '';
-
-    this.authService.sync().subscribe({
-      next: async (response) => {
-        if (!response.success || !response.data) {
-          this.error = response.mensaje || 'Error al sincronizar el usuario';
-          this.syncing = false;
-          return;
-        }
-
-        const syncData = response.data;
-
-        if (!syncData.isRegistered) {
-          this.error = 'Tu cuenta no está registrada en el sistema. Contacta al administrador.';
-          this.syncing = false;
-          this.clerkService.signOut();
-          return;
-        }
-
-        // Solo Admin y Provider tienen acceso al backoffice
-        if (syncData.type !== 'Admin' && syncData.type !== 'Provider') {
-          this.error = 'No tienes permisos para acceder al panel de administración.';
-          this.syncing = false;
-          this.clerkService.signOut();
-          return;
-        }
-
-        // Establecer sesión real en RoleService
-        this.roleService.setSessionFromSync(syncData);
-
-        // Forzar un token nuevo para que las llamadas a la API incluyan el claim `role` escrito durante el sync
-        await this.clerkService.refreshToken();
-
-        // Redirigir según tipo
-        if (syncData.type === 'Admin') {
-          this.router.navigate(['/dashboard']);
-        } else {
-          this.router.navigate(['/provider/products']);
-        }
-
-        this.syncing = false;
-      },
-      error: (err) => {
-        this.error = 'Error de conexión al sincronizar. Verifique que el servidor esté activo.';
-        this.syncing = false;
-        console.error('Sync error:', err);
+  private mountSignIn(): void {
+    // Montar el formulario de sign-in de Clerk (tras renderizar el contenedor)
+    setTimeout(() => {
+      if (this.signInContainer?.nativeElement) {
+        this.clerkService.mountSignIn(this.signInContainer.nativeElement);
       }
     });
+  }
+
+  private async syncAndRedirect(): Promise<void> {
+    this.syncing = true;
+    this.error = '';
+    this.cdr.detectChanges();
+
+    const outcome = await this.authService.establishSession();
+
+    if (!outcome.ok) {
+      this.error = outcome.message;
+      this.syncing = false;
+      this.cdr.detectChanges();
+      // Definitive failures signed the user out: offer the sign-in form again.
+      if (!this.clerkService.isSignedIn) {
+        this.mountSignIn();
+      }
+      return;
+    }
+
+    // Admins land on their dashboard, providers on their products.
+    this.router.navigate([this.roleService.isAdmin ? '/dashboard' : '/provider/products']);
+    this.syncing = false;
   }
 }

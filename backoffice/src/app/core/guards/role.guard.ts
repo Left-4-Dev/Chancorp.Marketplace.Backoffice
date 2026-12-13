@@ -8,6 +8,8 @@ import { RoleService, UserRole } from '../services/role.service';
  *
  * Usage: `{ path: '', component: X, canActivate: [RoleGuard], data: { role: 'admin' } }`.
  * Runs after AuthGuard (parent route), so the session is already synced.
+ * The route is allowed when the account holds the required role (no `role` data: any
+ * backoffice role).
  */
 @Injectable({
   providedIn: 'root'
@@ -20,17 +22,16 @@ export class RoleGuard implements CanActivate {
 
   canActivate(route: ActivatedRouteSnapshot): boolean | UrlTree {
     const required = route.data['role'] as UserRole | undefined;
-    const current = this.roleService.role;
 
-    if (!current) {
+    if (!this.roleService.session) {
       return this.router.parseUrl('/login');
     }
 
-    if (!required || required === current) {
+    if (!required || this.roleService.hasRole(required)) {
       return true;
     }
 
     // Wrong role: send the user to their own dashboard.
-    return this.router.parseUrl(current === 'admin' ? '/dashboard' : '/provider/dashboard');
+    return this.router.parseUrl(this.roleService.isAdmin ? '/dashboard' : '/provider/dashboard');
   }
 }

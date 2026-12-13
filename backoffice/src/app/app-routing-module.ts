@@ -2,6 +2,7 @@ import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { LayoutComponent } from './layout/layout.component';
 import { AuthGuard } from './core/guards/auth.guard';
+import { RoleGuard } from './core/guards/role.guard';
 
 const routes: Routes = [
   {
@@ -16,6 +17,8 @@ const routes: Routes = [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       { 
         path: 'dashboard', 
+        canActivate: [RoleGuard],
+        data: { role: 'admin' },
         loadChildren: () => import('./features/dashboard/dashboard.module').then(m => m.DashboardModule) 
       },
       { 
@@ -50,7 +53,7 @@ const routes: Routes = [
         path: 'reviews', 
         loadChildren: () => import('./features/reviews/reviews.module').then(m => m.ReviewsModule) 
       },
-      // Rutas de proveedor
+      // Rutas de proveedor (cada módulo de feature aplica RoleGuard con su rol)
       { 
         path: 'provider/products', 
         loadChildren: () => import('./features/provider-products/provider-products.module').then(m => m.ProviderProductsModule) 
@@ -77,6 +80,8 @@ const routes: Routes = [
       },
       { 
         path: 'provider/dashboard', 
+        canActivate: [RoleGuard],
+        data: { role: 'provider' },
         loadChildren: () => import('./features/dashboard/dashboard.module').then(m => m.DashboardModule), 
         pathMatch: 'full' 
       }

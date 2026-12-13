@@ -1,12 +1,18 @@
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { BehaviorSubject, filter } from 'rxjs';
-import { SyncResponse, ProviderProfile } from '../models/auth.model';
+import { ProfileDto } from '../models/auth.model';
 
 export type UserRole = 'admin' | 'provider';
 
 export interface UserSession {
+  /**
+   * Primary backoffice role: `admin` when the account is an admin, else `provider`.
+   * Kept for the screens that still read a single role; use `roles` for new code.
+   */
   role: UserRole;
+  /** Every role the account holds, lowercase (`admin`, `provider`, `client`). */
+  roles: string[];
   userId: number | null;
   providerId: number | null;
   displayName: string;
@@ -35,12 +41,16 @@ export class RoleService {
     return this.session?.role ?? null;
   }
 
+  get roles(): string[] {
+    return this.session?.roles ?? [];
+  }
+
   get isAdmin(): boolean {
-    return this.role === 'admin';
+    return this.hasRole('admin');
   }
 
   get isProvider(): boolean {
-    return this.role === 'provider';
+    return this.hasRole('provider');
   }
 
   get providerId(): number {
@@ -51,26 +61,27 @@ export class RoleService {
     return this.session?.userId ?? 0;
   }
 
-  /** Establecer sesión desde la respuesta del endpoint /api/Auth/sync */
-  setSessionFromSync(syncData: SyncResponse): void {
-    if (syncData.type === 'Admin') {
-      this.currentSession$.next({
-        role: 'admin',
-        userId: syncData.userId ?? null,
-        providerId: null,
-        displayName: 'Administrador',
-        email: syncData.email
-      });
-    } else if (syncData.type === 'Provider') {
-      const providerProfile = syncData.profile as ProviderProfile | undefined;
-      this.currentSession$.next({
-        role: 'provider',
-        userId: syncData.userId ?? null,
-        providerId: providerProfile?.providerId ?? null,
-        displayName: providerProfile?.enterpriseName ?? syncData.email,
-        email: syncData.email
-      });
-    }
+  hasRole(role: string): boolean {
+    return this.roles.includes(role.toLowerCase());
+  }
+
+  /**
+   * Establish the session from the `ProfileDto` returned by POST /api/auth/sync.
+   * Only admin and provider accounts get a session; anything else is ignored.
+   */
+  setSessionFromProfile(profile: ProfileDto, displayName: string): void {
+    const roles = (profile.roles ?? []).map(role => role.toLowerCase());
+    const isAdmin = roles.includes('admin');
+    if (!isAdmin && !roles.includes('provider')) return;
+
+    this.currentSession$.next({
+      role: isAdmin ? 'admin' : 'provider',
+      roles,
+      userId: profile.userId ?? null,
+      providerId: isAdmin ? null : profile.providerId ?? null,
+      displayName,
+      email: profile.email
+    });
   }
 
   /** Limpiar sesión al hacer logout */

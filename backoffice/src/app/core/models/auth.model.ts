@@ -1,29 +1,21 @@
-// Respuesta del endpoint POST /api/Auth/sync
-export interface SyncResponse {
-  userId?: number;
+/**
+ * Response of POST /api/auth/sync and GET /api/auth/me (Users API v2).
+ * `roles` are lowercase: `admin`, `provider`, `client`. An admin has no other role;
+ * one account may be client and provider at the same time.
+ */
+export interface ProfileDto {
+  userId: number;
   email: string;
-  type?: string;       // 'Admin' | 'Provider' | 'Client'
-  state?: boolean;
-  isRegistered: boolean;
-  profile?: ClientProfile | ProviderProfile;
-  clerkUserId?: string;
+  status: string;
+  roles: string[];
+  clientId: number | null;
+  providerId: number | null;
 }
 
-export interface ClientProfile {
-  clientId: number;
-  contactName: string;
-  contactSurname: string;
-  enterpriseName: string;
-}
-
-export interface ProviderProfile {
-  providerId: number;
-  enterpriseName: string;
-  providerType: string;
-}
-
-// Respuesta del endpoint GET /api/Auth/me
-export interface MeResponse {
-  clerkUserId: string;
-  email: string;
+/** Subset of GET /api/providers/me (`ProviderDto`) used to show the provider's name. */
+export interface MyProviderDto {
+  id: number;
+  legalName: string;
+  tradeName: string | null;
+  status: string;
 }
