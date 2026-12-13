@@ -1,0 +1,97 @@
+@use '../quote-common';
+
+@include quote-common.base;
+
+.header-info h2 { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+
+.btn-secondary { text-decoration: none; }
+
+.loading-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 3rem;
+  color: #5B4B8A;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #E5E7EB;
+  border-top-color: #5B4B8A;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.line { margin: 0.5rem 0; font-size: 0.9rem; color: #2D2D2D; }
+
+.client-message {
+  background: #F9FAFB;
+  border-left: 4px solid #9B8AC4;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  margin: 0 0 1rem 0;
+  font-size: 0.9rem;
+  color: #2D2D2D;
+  white-space: pre-line;
+}
+
+.product-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+
+  .thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; border: 1px solid #E5E7EB; }
+}
+
+.proposal {
+  border: 1.5px solid #E5E7EB;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+
+  &.current { border-color: #9B8AC4; background: #FCFBFF; }
+}
+
+.proposal-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.badge-current {
+  padding: 0.15rem 0.6rem;
+  border-radius: 20px;
+  background: #EDE9FE;
+  color: #5B4B8A;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.proposal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin: 1rem 0;
+}
+
+dl {
+  margin: 0;
+
+  div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; font-size: 0.875rem; }
+  dt { color: #6B7280; }
+  dd { margin: 0; color: #2D2D2D; font-weight: 500; text-align: right; }
+  .grand { border-top: 1px solid #E5E7EB; margin-top: 0.3rem; padding-top: 0.5rem; dd { color: #059669; font-weight: 700; } }
+}
+
+.schedule { margin-top: 0.5rem; max-width: 520px; }
+
+@media (max-width: 900px) {
+  .proposal-grid { grid-template-columns: 1fr; }
+  .page-header { flex-direction: column; }
+}

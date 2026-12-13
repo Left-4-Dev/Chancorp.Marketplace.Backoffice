@@ -1,0 +1,146 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="header-info">
+      <h2>
+        Cotización {{ quote?.quoteNumber || (quote ? '#' + quote.id : '') }}
+        <span class="quote-state" *ngIf="quote" [ngClass]="statusClass(quote.status)">{{ statusLabel(quote.status) }}</span>
+      </h2>
+      <p *ngIf="quote">Solicitada por {{ quote.clientName || 'el cliente' }} el {{ quote.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+    </div>
+    <a class="btn-secondary" routerLink="/provider/quotes">
+      <span class="material-icons">arrow_back</span>
+      Volver a cotizaciones
+    </a>
+  </div>
+
+  <div class="error-message" *ngIf="error">
+    <span class="material-icons">error</span>
+    {{ error }}
+    <button class="close-btn" (click)="error = ''">
+      <span class="material-icons">close</span>
+    </button>
+  </div>
+
+  <div class="loading-box" *ngIf="loading && !quote">
+    <div class="spinner"></div>
+    <span>Cargando...</span>
+  </div>
+
+  <ng-container *ngIf="quote">
+    <div class="card" *ngIf="quote.closeReason || quote.orderId || quote.closedAt">
+      <h3>Cierre</h3>
+      <p class="line" *ngIf="quote.closedAt">Cerrada el {{ quote.closedAt | date:'dd/MM/yyyy HH:mm' }}.</p>
+      <p class="line" *ngIf="quote.closeReason"><strong>Motivo:</strong> {{ quote.closeReason }}</p>
+      <p class="line" *ngIf="quote.orderId">
+        La propuesta fue aceptada y se generó el pedido
+        <a routerLink="/provider/search-orders">#{{ quote.orderId }}</a>.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Solicitud del cliente</h3>
+      <p class="client-message" *ngIf="quote.clientMessage; else noMessage">{{ quote.clientMessage }}</p>
+      <ng-template #noMessage><p class="muted">El cliente no dejó ningún mensaje.</p></ng-template>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th>Variante</th>
+            <th>SKU</th>
+            <th class="num">Cantidad</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of quote.items">
+            <td>
+              <div class="product-cell">
+                <img *ngIf="item.imageUrl" [src]="item.imageUrl" alt="" class="thumb">
+                <span>{{ item.productName || 'Variante #' + item.variantId }}</span>
+              </div>
+            </td>
+            <td>{{ item.variantLabel || '—' }}</td>
+            <td><span class="mono">{{ item.sku || '—' }}</span></td>
+            <td class="num">{{ item.quantity }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- QUOTE-ACTIONS -->
+
+    <div class="card">
+      <h3>Historial de propuestas</h3>
+      <p class="muted" *ngIf="quote.proposals.length === 0">Todavía no enviaste ninguna propuesta.</p>
+
+      <div class="proposal" *ngFor="let proposal of proposalsNewestFirst" [class.current]="proposal.version === quote.currentVersion">
+        <div class="proposal-head">
+          <strong>Versión {{ proposal.version }}</strong>
+          <span class="badge-current" *ngIf="proposal.version === quote.currentVersion">Vigente</span>
+          <span class="muted">Enviada el {{ proposal.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+        </div>
+
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th class="num">Cant.</th>
+              <th class="num">Precio unitario (sin IGV)</th>
+              <th class="num">IGV</th>
+              <th class="num">Total línea</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let line of proposal.items">
+              <td>{{ itemName(line.quoteItemId) }}</td>
+              <td class="num">{{ line.quantity }}</td>
+              <td class="num">{{ line.unitPrice | number:'1.2-2' }}</td>
+              <td class="num">{{ line.taxAmount | number:'1.2-2' }} <span class="muted">({{ line.taxRate * 100 | number:'1.0-2' }}%)</span></td>
+              <td class="num">{{ line.lineTotal | number:'1.2-2' }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="proposal-grid">
+          <dl class="totals">
+            <div><dt>Subtotal</dt><dd>{{ proposal.subtotal | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+            <div><dt>IGV</dt><dd>{{ proposal.taxTotal | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+            <div><dt>Envío</dt><dd>{{ proposal.shippingTotal | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+            <div class="grand"><dt>Total</dt><dd>{{ proposal.total | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+          </dl>
+
+          <dl class="terms">
+            <div><dt>Válida hasta</dt><dd>{{ proposal.validUntil | date:'dd/MM/yyyy' }}</dd></div>
+            <div><dt>Forma de pago</dt><dd>{{ paymentLabel(proposal.paymentType) }}</dd></div>
+            <ng-container *ngIf="proposal.credit as credit">
+              <div><dt>Cuotas</dt><dd>{{ credit.installmentsCount }} · {{ frequencyLabel(credit.frequency) }}</dd></div>
+              <div><dt>Interés por periodo</dt><dd>{{ credit.interestRatePercent | number:'1.0-4' }}%</dd></div>
+              <div><dt>Interés total</dt><dd>{{ credit.interest | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+              <div><dt>Total con interés</dt><dd>{{ credit.totalWithInterest | number:'1.2-2' }} {{ quote.currencyCode }}</dd></div>
+              <div><dt>Primera cuota</dt><dd>{{ credit.firstDueDate | date:'dd/MM/yyyy' }}</dd></div>
+            </ng-container>
+          </dl>
+        </div>
+
+        <p class="line" *ngIf="proposal.providerMessage"><strong>Mensaje:</strong> {{ proposal.providerMessage }}</p>
+
+        <table class="data-table schedule" *ngIf="proposal.credit as credit">
+          <thead>
+            <tr>
+              <th>Cuota</th>
+              <th>Vencimiento</th>
+              <th class="num">Monto</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let installment of credit.installments">
+              <td>{{ installment.number }} de {{ credit.installmentsCount }}</td>
+              <td>{{ installment.dueDate | date:'dd/MM/yyyy' }}</td>
+              <td class="num">{{ installment.amount | number:'1.2-2' }} {{ quote.currencyCode }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </ng-container>
+</div>

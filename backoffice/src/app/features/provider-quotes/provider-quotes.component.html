@@ -1,0 +1,97 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="header-info">
+      <h2>Cotizaciones</h2>
+      <p>Responde las solicitudes de cotización de tus clientes con una propuesta de precios y forma de pago</p>
+    </div>
+  </div>
+
+  <div class="error-message" *ngIf="error">
+    <span class="material-icons">error</span>
+    {{ error }}
+    <button class="close-btn" (click)="error = ''">
+      <span class="material-icons">close</span>
+    </button>
+  </div>
+
+  <div class="filters-card">
+    <div class="filter-group">
+      <label for="quote-status">Estado</label>
+      <select id="quote-status" [(ngModel)]="statusFilter" (ngModelChange)="loadQuotes()">
+        <option value="">Todos</option>
+        <option *ngFor="let option of statusOptions" [value]="option.value">{{ option.label }}</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-toolbar">
+      <span class="result-count" *ngIf="quotes.length > 0">
+        {{ quotes.length }} cotizacion{{ quotes.length !== 1 ? 'es' : '' }} cargada{{ quotes.length !== 1 ? 's' : '' }}{{ nextCursor !== null ? ' (hay más)' : '' }}
+      </span>
+      <span class="result-count" *ngIf="quotes.length === 0 && !loading">Sin resultados</span>
+      <button class="btn-icon" (click)="loadQuotes()" title="Recargar">
+        <span class="material-icons">refresh</span>
+      </button>
+    </div>
+
+    <div class="table-wrapper">
+      <div class="loading-overlay" *ngIf="loading">
+        <div class="spinner"></div>
+        <span>Cargando...</span>
+      </div>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>N.º</th>
+            <th>Cliente</th>
+            <th>Productos</th>
+            <th>Estado</th>
+            <th>Versión</th>
+            <th class="num">Total vigente</th>
+            <th>Válida hasta</th>
+            <th>Solicitada</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let quote of quotes">
+            <td><span class="mono">{{ quote.quoteNumber || '#' + quote.id }}</span></td>
+            <td>{{ quote.clientName || '—' }}</td>
+            <td>{{ quote.itemCount }}</td>
+            <td>
+              <span class="quote-state" [ngClass]="statusClass(quote.status)">{{ statusLabel(quote.status) }}</span>
+            </td>
+            <td>{{ quote.currentVersion ? 'v' + quote.currentVersion : '—' }}</td>
+            <td class="num">
+              <span class="amount" *ngIf="quote.currentTotal !== null">{{ quote.currentTotal | number:'1.2-2' }} {{ quote.currencyCode }}</span>
+              <span *ngIf="quote.currentTotal === null">—</span>
+            </td>
+            <td>{{ quote.validUntil ? (quote.validUntil | date:'dd/MM/yyyy') : '—' }}</td>
+            <td>{{ quote.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
+            <td>
+              <a class="btn-view" [routerLink]="['/provider/quotes', quote.id]">
+                <span class="material-icons">visibility</span>
+                {{ quote.status === 'requested' ? 'Responder' : 'Ver detalle' }}
+              </a>
+            </td>
+          </tr>
+          <tr *ngIf="quotes.length === 0 && !loading">
+            <td colspan="9" class="empty-state">
+              <span class="material-icons">request_quote</span>
+              <p>No hay cotizaciones con el filtro seleccionado</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination" *ngIf="nextCursor !== null">
+      <div class="pagination-info">{{ quotes.length }} cotizaciones cargadas</div>
+      <button class="btn-secondary" (click)="loadMore()" [disabled]="loadingMore">
+        {{ loadingMore ? 'Cargando...' : 'Cargar más' }}
+      </button>
+    </div>
+  </div>
+</div>

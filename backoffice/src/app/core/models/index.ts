@@ -14,3 +14,4 @@ export * from './review.model';
 export * from './auth.model';
 export * from './notification.model';
 export * from './credit-offer.model';
+export * from './quote.model';
