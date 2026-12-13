@@ -1,7 +1,8 @@
 import { ChangeDetectorRef, Component, Input, OnChanges, OnInit, SimpleChanges, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
-import { CreditFrequency, CreditOfferDto, CreditOfferInput } from '../../core/models';
+import { CreditFrequency, CreditOfferDto, CreditOfferInput, ProductCardDto, ProductListQuery } from '../../core/models';
 import { CreditOfferService } from '../../core/services/credit-offer.service';
+import { ProductService } from '../../core/services/product.service';
 import { getErrorMessage, getProblemDetails } from '../../core/utils/http-error';
 import { CREDIT_FREQUENCY_LABELS, CREDIT_OFFER_LIMITS, creditFrequencyLabel } from './credit-offer-labels';
 
@@ -22,6 +23,15 @@ const FIELDS = ['name', 'installmentsCount', 'frequency', 'interestRatePercent',
 type OfferField = (typeof FIELDS)[number];
 
 const EXAMPLE_AMOUNT = 1000;
+
+/** The API accepts at most this many products per offer. */
+const MAX_PRODUCTS = 200;
+/** Products requested per picker page (the API allows 1-100). */
+const PICKER_PAGE_LIMIT = 50;
+/** Wait after the last keystroke before searching products on the server. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+export type OfferScope = 'all' | 'selected';
 
 /** The API rejects a blank name (after trimming) even when it is within the length limit. */
 function notBlank(control: AbstractControl): ValidationErrors | null {
@@ -59,6 +69,21 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
   }));
   readonly frequencyLabel = creditFrequencyLabel;
   readonly exampleAmount = EXAMPLE_AMOUNT;
+  readonly maxProducts = MAX_PRODUCTS;
+
+  /** Product picker ("Aplica a" = selected products). Selection is kept by id with its name, across searches. */
+  selectedProducts = new Map<number, string>();
+  /** Products the API rejected on save (422 `credit_offer_product_not_available`); cleared when the selection changes. */
+  invalidProductIds = new Set<number>();
+  productSearch = '';
+  pickerItems: ProductCardDto[] = [];
+  pickerLoading = false;
+  pickerLoadingMore = false;
+  pickerError = '';
+  private pickerCursor: string | null = null;
+  private pickerRequestId = 0;
+  private pickerLoaded = false;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   offers: CreditOfferDto[] = [];
   isLoading = true;
@@ -90,11 +115,13 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
       0 as number | null,
       [Validators.required, Validators.min(CREDIT_OFFER_LIMITS.rateMin), Validators.max(CREDIT_OFFER_LIMITS.rateMax)]
     ],
-    minOrderAmount: [null as number | null, [Validators.min(0), Validators.max(CREDIT_OFFER_LIMITS.amountMax)]]
+    minOrderAmount: [null as number | null, [Validators.min(0), Validators.max(CREDIT_OFFER_LIMITS.amountMax)]],
+    appliesTo: ['all' as OfferScope]
   });
 
   constructor(
     private creditOfferService: CreditOfferService,
+    private productService: ProductService,
     private cdr: ChangeDetectorRef
   ) {
     for (const field of FIELDS) {
@@ -103,6 +130,9 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
         if (this.serverErrors[field]) delete this.serverErrors[field];
       });
     }
+    this.form.controls.appliesTo.valueChanges.subscribe(scope => {
+      if (scope === 'selected') this.ensurePickerLoaded();
+    });
   }
 
   ngOnInit(): void {
@@ -116,6 +146,7 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
       this.isFormOpen = false;
       this.editingId = null;
       this.offers = [];
+      this.resetPicker();
       this.actionMessage = '';
       this.actionError = '';
       this.load();
@@ -152,7 +183,8 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
 
   openCreate(): void {
     this.editingId = null;
-    this.form.reset({ name: '', installmentsCount: null, frequency: 'monthly', interestRatePercent: 0, minOrderAmount: null });
+    this.form.reset({ name: '', installmentsCount: null, frequency: 'monthly', interestRatePercent: 0, minOrderAmount: null, appliesTo: 'all' });
+    this.resetPicker();
     this.openForm();
   }
 
@@ -163,8 +195,12 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
       installmentsCount: offer.installmentsCount,
       frequency: offer.frequency,
       interestRatePercent: offer.interestRatePercent,
-      minOrderAmount: offer.minOrderAmount
+      minOrderAmount: offer.minOrderAmount,
+      appliesTo: offer.products.length > 0 ? 'selected' : 'all'
     });
+    this.resetPicker();
+    this.selectedProducts = new Map((offer.products ?? []).map(p => [p.id, p.name] as [number, string]));
+    if (this.selectedProducts.size > 0) this.ensurePickerLoaded();
     this.openForm();
   }
 
@@ -180,6 +216,153 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
     if (this.isSaving) return;
     this.isFormOpen = false;
     this.editingId = null;
+    this.resetPicker();
+  }
+
+  // ======== Product picker ========
+
+  get appliesToSelected(): boolean {
+    return this.form.controls.appliesTo.value === 'selected';
+  }
+
+  get selectedList(): { id: number; name: string }[] {
+    return [...this.selectedProducts].map(([id, name]) => ({ id, name }));
+  }
+
+  /** "Productos seleccionados" needs at least one product to be saved. */
+  get missingProducts(): boolean {
+    return this.appliesToSelected && this.selectedProducts.size === 0;
+  }
+
+  get canLoadMoreProducts(): boolean {
+    return this.pickerCursor !== null;
+  }
+
+  isProductSelected(id: number): boolean {
+    return this.selectedProducts.has(id);
+  }
+
+  /** Selecting beyond the API maximum is blocked; unselecting is always possible. */
+  isProductDisabled(id: number): boolean {
+    return !this.selectedProducts.has(id) && this.selectedProducts.size >= MAX_PRODUCTS;
+  }
+
+  toggleProduct(product: { id: number; name: string }): void {
+    if (this.selectedProducts.has(product.id)) {
+      this.selectedProducts.delete(product.id);
+    } else if (this.selectedProducts.size < MAX_PRODUCTS) {
+      this.selectedProducts.set(product.id, product.name);
+    }
+    this.invalidProductIds = new Set();
+    this.formError = '';
+  }
+
+  clearSelection(): void {
+    this.selectedProducts = new Map();
+    this.invalidProductIds = new Set();
+  }
+
+  onProductSearchChange(): void {
+    if (this.searchTimer !== null) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = null;
+      this.loadPickerPage(null);
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  loadMoreProducts(): void {
+    if (this.pickerCursor !== null && !this.pickerLoadingMore) this.loadPickerPage(this.pickerCursor);
+  }
+
+  retryProducts(): void {
+    this.loadPickerPage(null);
+  }
+
+  private ensurePickerLoaded(): void {
+    if (!this.pickerLoaded) this.loadPickerPage(null);
+  }
+
+  private resetPicker(): void {
+    if (this.searchTimer !== null) clearTimeout(this.searchTimer);
+    this.searchTimer = null;
+    this.pickerRequestId++;
+    this.selectedProducts = new Map();
+    this.invalidProductIds = new Set();
+    this.productSearch = '';
+    this.pickerItems = [];
+    this.pickerCursor = null;
+    this.pickerLoaded = false;
+    this.pickerLoading = false;
+    this.pickerLoadingMore = false;
+    this.pickerError = '';
+  }
+
+  /**
+   * Loads one page of the products that can use credit: the provider's own products (`listMine`) or, in the admin
+   * context, those of the managed provider (`list` with `providerId`). Only `active` products are requested (the
+   * list card carries no status) and the ones without a visible price are dropped from the page (`showPrice`).
+   * Paging is by keyset cursor with a server-side name search (`q`).
+   */
+  private loadPickerPage(after: string | null): void {
+    const request = ++this.pickerRequestId;
+    const append = after !== null;
+    if (append) this.pickerLoadingMore = true;
+    else {
+      this.pickerLoading = true;
+      this.pickerCursor = null;
+    }
+    this.pickerError = '';
+    this.pickerLoaded = true;
+
+    const query: ProductListQuery = {
+      q: this.productSearch.trim().slice(0, 100),
+      status: 'active',
+      after,
+      limit: PICKER_PAGE_LIMIT
+    };
+    const page$ = this.providerId !== null
+      ? this.productService.list({ ...query, providerId: this.providerId })
+      : this.productService.listMine(query);
+
+    page$.subscribe({
+      next: page => {
+        if (request !== this.pickerRequestId) return;
+        const items = page.items.filter(p => p.showPrice);
+        this.pickerItems = append ? [...this.pickerItems, ...items] : items;
+        this.pickerCursor = page.nextCursor === null ? null : String(page.nextCursor);
+        this.pickerLoading = false;
+        this.pickerLoadingMore = false;
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        if (request !== this.pickerRequestId) return;
+        this.pickerError = getErrorMessage(err, 'No se pudieron cargar los productos.');
+        this.pickerLoading = false;
+        this.pickerLoadingMore = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  /** Short text for the list: "Todos los productos" or "N productos". */
+  scopeLabel(offer: CreditOfferDto): string {
+    const count = offer.products?.length ?? 0;
+    if (count === 0) return 'Todos los productos';
+    return count === 1 ? '1 producto' : `${count} productos`;
+  }
+
+  /** Product names as a tooltip, one per line. */
+  scopeTitle(offer: CreditOfferDto): string {
+    const products = offer.products ?? [];
+    return products.length === 0 ? 'Todos los productos con precio visible' : products.map(p => p.name).join('\n');
+  }
+
+  /** First names of the offer's products for the list, with "y N más" for the rest. */
+  scopePreview(offer: CreditOfferDto): string {
+    const names = (offer.products ?? []).map(p => p.name);
+    if (names.length === 0) return '';
+    const shown = names.slice(0, 2).join(', ');
+    return names.length > 2 ? `${shown} y ${names.length - 2} más` : shown;
   }
 
   /** First message to show under a field: the server's, else the one for the failing client validator. */
@@ -211,7 +394,7 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
 
   save(): void {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.isSaving) return;
+    if (this.form.invalid || this.missingProducts || this.isSaving) return;
 
     const raw = this.form.getRawValue();
     const input: CreditOfferInput = {
@@ -219,12 +402,15 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
       installmentsCount: Number(raw.installmentsCount),
       frequency: raw.frequency as CreditFrequency,
       interestRatePercent: Number(raw.interestRatePercent),
-      minOrderAmount: raw.minOrderAmount === null || (raw.minOrderAmount as unknown) === '' ? null : Number(raw.minOrderAmount)
+      minOrderAmount: raw.minOrderAmount === null || (raw.minOrderAmount as unknown) === '' ? null : Number(raw.minOrderAmount),
+      // PUT replaces the whole set: [] = every product with a visible price.
+      productIds: raw.appliesTo === 'selected' ? [...this.selectedProducts.keys()] : []
     };
 
     this.isSaving = true;
     this.formError = '';
     this.serverErrors = {};
+    this.invalidProductIds = new Set();
     const editing = this.editingId !== null;
     const providerId = this.providerId;
     const offerId = this.editingId as number;
@@ -244,6 +430,7 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
         this.isSaving = false;
         this.isFormOpen = false;
         this.editingId = null;
+        this.resetPicker();
         this.actionMessage = editing ? 'Oferta actualizada.' : 'Oferta creada.';
         this.cdr.detectChanges();
       },
@@ -264,6 +451,16 @@ export class ProviderCreditOffersComponent implements OnInit, OnChanges {
           ? 'Este proveedor ya tiene una oferta con este nombre. Usa otro nombre.'
           : 'Ya tienes una oferta con este nombre. Usa otro nombre.'
       };
+      return;
+    }
+
+    if (problem?.code === 'credit_offer_product_not_available') {
+      const ids = ((problem as { productIds?: unknown }).productIds);
+      this.invalidProductIds = new Set(Array.isArray(ids) ? ids.map(Number).filter(Number.isFinite) : []);
+      const names = [...this.invalidProductIds].map(id => this.selectedProducts.get(id)).filter((n): n is string => !!n);
+      this.formError = names.length > 0
+        ? `Estos productos no pueden usar crédito (están archivados, son solo por cotización o no son del proveedor): ${names.join(', ')}. Quítalos de la selección.`
+        : 'Algún producto elegido no puede usar crédito (está archivado, es solo por cotización o no es del proveedor). Revisa la selección.';
       return;
     }
 

@@ -82,6 +82,75 @@
                min="0" step="0.01" placeholder="Sin mínimo" />
         <small class="field-error" *ngIf="fieldError('minOrderAmount')">{{ fieldError('minOrderAmount') }}</small>
       </div>
+
+      <!-- Applies to -->
+      <fieldset class="form-field wide applies-to">
+        <legend>Aplica a</legend>
+        <label class="radio-option">
+          <input type="radio" formControlName="appliesTo" value="all" />
+          Todos los productos con precio visible
+        </label>
+        <label class="radio-option">
+          <input type="radio" formControlName="appliesTo" value="selected" />
+          Productos seleccionados
+        </label>
+        <small class="field-hint" *ngIf="!appliesToSelected">
+          La oferta se aplica a todos tus productos con precio visible, incluidos los que crees después.
+        </small>
+      </fieldset>
+
+      <div class="form-field wide product-picker" *ngIf="appliesToSelected">
+        <div class="picker-header">
+          <label for="offer-product-search">Productos de la oferta</label>
+          <span class="picker-counter">{{ selectedProducts.size }} seleccionados</span>
+        </div>
+
+        <div class="selected-chips" *ngIf="selectedProducts.size > 0">
+          <span class="chip" *ngFor="let p of selectedList" [class.chip-invalid]="invalidProductIds.has(p.id)">
+            {{ p.name }}
+            <button type="button" class="chip-remove" (click)="toggleProduct(p)" [attr.aria-label]="'Quitar ' + p.name">
+              <span class="material-icons">close</span>
+            </button>
+          </span>
+          <button type="button" class="btn-link" (click)="clearSelection()">Quitar todos</button>
+        </div>
+
+        <input id="offer-product-search" type="search" class="field-input" [(ngModel)]="productSearch"
+               [ngModelOptions]="{ standalone: true }" (ngModelChange)="onProductSearchChange()"
+               maxlength="100" placeholder="Buscar producto por nombre" autocomplete="off" />
+
+        <div class="picker-list" role="group" aria-label="Productos disponibles">
+          <p class="picker-empty" *ngIf="pickerLoading">
+            <span class="material-icons spinning">sync</span> Cargando productos...
+          </p>
+          <div class="alert alert-error" *ngIf="pickerError">
+            <span class="material-icons">error</span>
+            {{ pickerError }}
+            <button class="btn btn-secondary btn-small" type="button" (click)="retryProducts()">Reintentar</button>
+          </div>
+          <p class="picker-empty" *ngIf="!pickerLoading && !pickerError && pickerItems.length === 0">
+            {{ productSearch.trim() ? 'Ningún producto coincide con la búsqueda.' : 'No hay productos activos con precio visible.' }}
+          </p>
+          <label class="picker-item" *ngFor="let p of pickerItems"
+                 [class.invalid]="invalidProductIds.has(p.id)" [class.disabled]="isProductDisabled(p.id)">
+            <input type="checkbox" [checked]="isProductSelected(p.id)" [disabled]="isProductDisabled(p.id)"
+                   (change)="toggleProduct(p)" />
+            <span class="picker-name">{{ p.name }}</span>
+            <span class="picker-price" *ngIf="p.minPriceSale !== null">
+              {{ p.minPriceSale | number:'1.2-2' }} {{ p.currencyCode }}
+            </span>
+          </label>
+          <button class="btn btn-secondary btn-small" type="button" *ngIf="canLoadMoreProducts"
+                  (click)="loadMoreProducts()" [disabled]="pickerLoadingMore">
+            {{ pickerLoadingMore ? 'Cargando...' : 'Cargar más productos' }}
+          </button>
+        </div>
+
+        <small class="field-hint">
+          Solo se listan productos activos con precio visible. Máximo {{ maxProducts }} productos por oferta.
+        </small>
+        <small class="field-error" *ngIf="missingProducts">Selecciona al menos un producto o elige "Todos los productos".</small>
+      </div>
     </div>
 
     <!-- Example schedule -->
@@ -102,7 +171,7 @@
     </div>
 
     <div class="action-buttons">
-      <button class="btn btn-primary" type="submit" [disabled]="isSaving">
+      <button class="btn btn-primary" type="submit" [disabled]="isSaving || missingProducts">
         <span class="material-icons spinning" *ngIf="isSaving">sync</span>
         {{ isSaving ? 'Guardando...' : 'Guardar' }}
       </button>
@@ -145,6 +214,7 @@
             <th>Frecuencia</th>
             <th>Interés por cuota</th>
             <th>Monto mínimo</th>
+            <th>Aplica a</th>
             <th>Estado</th>
             <th class="actions-col">Acciones</th>
           </tr>
@@ -156,6 +226,10 @@
             <td>{{ frequencyLabel(offer.frequency) }}</td>
             <td>{{ offer.interestRatePercent | number:'1.0-2' }} %</td>
             <td>{{ offer.minOrderAmount === null ? 'Sin mínimo' : (offer.minOrderAmount | number:'1.2-2') }}</td>
+            <td class="scope-cell" [attr.title]="scopeTitle(offer)">
+              {{ scopeLabel(offer) }}
+              <small class="scope-preview" *ngIf="scopePreview(offer)">{{ scopePreview(offer) }}</small>
+            </td>
             <td>
               <span class="badge" [class.badge-active]="offer.isActive" [class.badge-inactive]="!offer.isActive">
                 {{ offer.isActive ? 'Activa' : 'Inactiva' }}
