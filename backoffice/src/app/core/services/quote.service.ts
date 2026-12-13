@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Page, QuoteCardDto, QuoteDeclineRequest, QuoteListQuery, QuoteProposalRequest, QuoteViewDto } from '../models';
+import { AdminQuoteListQuery, Page, QuoteCardDto, QuoteDeclineRequest, QuoteListQuery, QuoteProposalRequest, QuoteViewDto } from '../models';
 import { environment } from '../../../environments/environment';
 
 /** Orders API v2 quotes, provider side: inbox, detail, proposals and decline. Lists are keyset pages. */
@@ -21,6 +21,17 @@ export class QuoteService {
     if (query.after !== undefined && query.after !== null && query.after !== '') params = params.set('after', String(query.after));
     if (query.limit) params = params.set('limit', String(query.limit));
     return this.http.get<Page<QuoteCardDto>>(`${this.apiUrl}/providers/me/quotes`, { params });
+  }
+
+  /** Admin: quotes of every provider, newest first; filters by status, provider and client. */
+  listAll(query: AdminQuoteListQuery = {}): Observable<Page<QuoteCardDto>> {
+    let params = new HttpParams();
+    if (query.status) params = params.set('status', query.status);
+    if (query.providerId) params = params.set('providerId', String(query.providerId));
+    if (query.clientId) params = params.set('clientId', String(query.clientId));
+    if (query.after !== undefined && query.after !== null && query.after !== '') params = params.set('after', String(query.after));
+    if (query.limit) params = params.set('limit', String(query.limit));
+    return this.http.get<Page<QuoteCardDto>>(`${this.apiUrl}/quotes`, { params });
   }
 
   /** Its client, its provider and admins; 404 for anyone else. */

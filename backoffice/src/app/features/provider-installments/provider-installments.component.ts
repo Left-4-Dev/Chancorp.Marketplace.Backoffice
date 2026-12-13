@@ -1,8 +1,8 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { InstallmentCardDto } from '../../core/models';
-import { InstallmentService } from '../../core/services';
+import { InstallmentCardDto, ProviderListItemDto } from '../../core/models';
+import { InstallmentService, ProviderService } from '../../core/services';
 import { getErrorMessage } from '../../core/utils/http-error';
 import { INSTALLMENT_STATUS_LABELS, labelOf, statusClass } from '../orders/order-labels';
 
@@ -26,6 +26,8 @@ const TABS: InstallmentTab[] = [
  * Provider installments across its orders (`GET api/providers/me/installments`): status tabs and keyset "Cargar más".
  * A row (or the `?installment={id}` deep link of a notification) opens the shared order detail, where the payments
  * and receipts of the installment are managed.
+ * With route `data.scope: 'admin'` it lists the installments of every provider (`GET api/installments`) with a provider
+ * filter and column, and opens the order detail with the admin scope.
  */
 @Component({
   selector: 'app-provider-installments',
@@ -45,6 +47,12 @@ export class ProviderInstallmentsComponent implements OnInit, OnDestroy {
   readonly tabs = TABS;
   activeStatus = '';
 
+  /** Admin mode: every provider's installments, provider filter and column. */
+  readonly admin: boolean;
+  providers: ProviderListItemDto[] = [];
+  loadingProviders = false;
+  selectedProviderId: number | null = null;
+
   readonly statusClass = statusClass;
 
   /** Order opened in the detail modal. */
@@ -57,18 +65,46 @@ export class ProviderInstallmentsComponent implements OnInit, OnDestroy {
 
   constructor(
     private installmentService: InstallmentService,
+    private providerService: ProviderService,
     private route: ActivatedRoute,
     private router: Router,
     private cdr: ChangeDetectorRef
-  ) {}
+  ) {
+    this.admin = this.route.snapshot.data['scope'] === 'admin';
+  }
 
   ngOnInit(): void {
+    if (this.admin) this.loadProviders();
     this.loadInstallments();
     this.querySub = this.route.queryParamMap.subscribe(params => this.openFromParam(params.get('installment')));
   }
 
   ngOnDestroy(): void {
     this.querySub?.unsubscribe();
+  }
+
+  loadProviders(): void {
+    this.loadingProviders = true;
+    this.providerService.list({ limit: 100 }).subscribe({
+      next: (page) => {
+        this.providers = page.items;
+        this.loadingProviders = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        // The provider filter is optional; the list still works without it.
+        this.loadingProviders = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  /** One page request for the active tab: the provider's own installments, or the admin list of every provider. */
+  private fetch(after?: string | number | null) {
+    const base = { status: this.activeStatus, limit: PAGE_LIMIT, ...(after !== undefined ? { after } : {}) };
+    return this.admin
+      ? this.installmentService.listAll({ ...base, providerId: this.selectedProviderId })
+      : this.installmentService.listMine(base);
   }
 
   selectTab(status: string): void {
@@ -84,7 +120,7 @@ export class ProviderInstallmentsComponent implements OnInit, OnDestroy {
     this.nextCursor = null;
     this.listStale = false;
 
-    this.installmentService.listMine({ status: this.activeStatus, limit: PAGE_LIMIT }).subscribe({
+    this.fetch().subscribe({
       next: (page) => {
         this.installments = page.items;
         this.nextCursor = page.nextCursor;
@@ -105,7 +141,7 @@ export class ProviderInstallmentsComponent implements OnInit, OnDestroy {
     if (this.nextCursor === null || this.loadingMore) return;
 
     this.loadingMore = true;
-    this.installmentService.listMine({ status: this.activeStatus, limit: PAGE_LIMIT, after: this.nextCursor }).subscribe({
+    this.fetch(this.nextCursor).subscribe({
       next: (page) => {
         this.installments = [...this.installments, ...page.items];
         this.nextCursor = page.nextCursor;

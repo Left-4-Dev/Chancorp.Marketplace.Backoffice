@@ -17,6 +17,9 @@ export interface InstallmentCardDto {
   paidAmount: number;
   status: InstallmentStatus;
   clientName: string;
+  /** Only in the admin list (`GET api/installments`). */
+  providerId?: number;
+  providerName?: string | null;
 }
 
 /** Filters of `GET api/providers/me/installments`. No status means the open ones (not paid). */
@@ -24,6 +27,11 @@ export interface InstallmentListQuery {
   status?: InstallmentStatus | '';
   after?: string | number | null;
   limit?: number;
+}
+
+/** Filters of the admin list `GET api/installments` (all providers). No status means the open ones. */
+export interface AdminInstallmentListQuery extends InstallmentListQuery {
+  providerId?: number | null;
 }
 
 /** `GET api/installments/{id}`: the installment with the order it belongs to. */

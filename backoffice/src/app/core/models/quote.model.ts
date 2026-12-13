@@ -14,6 +14,8 @@ export interface QuoteCardDto {
   clientId: number;
   clientName: string;
   providerId: number;
+  /** Only in the admin list (`GET api/quotes`). */
+  providerName?: string | null;
   currencyCode: string;
   /** Number of requested lines (variants). */
   itemCount: number;
@@ -28,6 +30,12 @@ export interface QuoteListQuery {
   status?: QuoteStatus | '';
   after?: string | number | null;
   limit?: number;
+}
+
+/** Filters of the admin list `GET api/quotes` (all providers). */
+export interface AdminQuoteListQuery extends QuoteListQuery {
+  providerId?: number | null;
+  clientId?: number | null;
 }
 
 /** A requested line with the current catalog data of its variant. */

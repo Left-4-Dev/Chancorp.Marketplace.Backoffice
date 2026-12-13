@@ -44,6 +44,8 @@ export class SidebarComponent implements OnInit, OnDestroy {
     { label: 'Productos', icon: 'inventory_2', route: '/products' },
     { label: 'Proveedores', icon: 'local_shipping', route: '/providers' },
     { label: 'Órdenes', icon: 'receipt_long', route: '/orders' },
+    { label: 'Cotizaciones', icon: 'request_quote', route: '/quotes' },
+    { label: 'Cuotas', icon: 'event_available', route: '/installments' },
     {
       label: 'Reviews',
       icon: 'rate_review',

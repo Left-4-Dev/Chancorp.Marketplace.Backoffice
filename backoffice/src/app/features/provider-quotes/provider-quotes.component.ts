@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
-import { QuoteCardDto, QuoteStatus } from '../../core/models';
-import { QuoteService } from '../../core/services';
+import { ActivatedRoute } from '@angular/router';
+import { ProviderListItemDto, QuoteCardDto, QuoteStatus } from '../../core/models';
+import { ProviderService, QuoteService } from '../../core/services';
 import { getErrorMessage } from '../../core/utils/http-error';
 import { labelOf } from '../orders/order-labels';
 import { QUOTE_STATUS_LABELS, QUOTE_STATUS_OPTIONS, quoteStatusClass } from './quote-labels';
@@ -8,7 +9,11 @@ import { QUOTE_STATUS_LABELS, QUOTE_STATUS_OPTIONS, quoteStatusClass } from './q
 /** Rows requested per keyset page. */
 const PAGE_LIMIT = 20;
 
-/** Provider quote inbox (`GET api/providers/me/quotes`): status filter and keyset "Cargar más". The detail is a routed page. */
+/**
+ * Provider quote inbox (`GET api/providers/me/quotes`): status filter and keyset "Cargar más". The detail is a routed page.
+ * With route `data.scope: 'admin'` it lists the quotes of every provider (`GET api/quotes`) with a provider filter and
+ * column, and its rows open the read-only detail under `/quotes`.
+ */
 @Component({
   selector: 'app-provider-quotes',
   templateUrl: './provider-quotes.component.html',
@@ -26,16 +31,54 @@ export class ProviderQuotesComponent implements OnInit {
 
   statusFilter: QuoteStatus | '' = '';
 
+  /** Admin mode: every provider's quotes, provider filter and column, read-only detail. */
+  readonly admin: boolean;
+  providers: ProviderListItemDto[] = [];
+  loadingProviders = false;
+  selectedProviderId: number | null = null;
+  /** Base of the detail route. */
+  readonly detailBase: string;
+
   readonly statusOptions = QUOTE_STATUS_OPTIONS;
   readonly statusClass = quoteStatusClass;
 
   constructor(
     private quoteService: QuoteService,
+    private providerService: ProviderService,
+    private route: ActivatedRoute,
     private cdr: ChangeDetectorRef
-  ) {}
+  ) {
+    this.admin = this.route.snapshot.data['scope'] === 'admin';
+    this.detailBase = this.admin ? '/quotes' : '/provider/quotes';
+  }
 
   ngOnInit(): void {
+    if (this.admin) this.loadProviders();
     this.loadQuotes();
+  }
+
+  loadProviders(): void {
+    this.loadingProviders = true;
+    this.providerService.list({ limit: 100 }).subscribe({
+      next: (page) => {
+        this.providers = page.items;
+        this.loadingProviders = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        // The provider filter is optional; the list still works without it.
+        this.loadingProviders = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  /** One page request for the current filters: the provider inbox, or the admin list of every provider. */
+  private fetch(after?: string | number | null) {
+    const base = { status: this.statusFilter, limit: PAGE_LIMIT, ...(after !== undefined ? { after } : {}) };
+    return this.admin
+      ? this.quoteService.listAll({ ...base, providerId: this.selectedProviderId })
+      : this.quoteService.listMine(base);
   }
 
   /** Loads the first page for the current filter (replaces the loaded rows). */
@@ -44,7 +87,7 @@ export class ProviderQuotesComponent implements OnInit {
     this.error = '';
     this.nextCursor = null;
 
-    this.quoteService.listMine({ status: this.statusFilter, limit: PAGE_LIMIT }).subscribe({
+    this.fetch().subscribe({
       next: (page) => {
         this.quotes = page.items;
         this.nextCursor = page.nextCursor;
@@ -65,7 +108,7 @@ export class ProviderQuotesComponent implements OnInit {
     if (this.nextCursor === null || this.loadingMore) return;
 
     this.loadingMore = true;
-    this.quoteService.listMine({ status: this.statusFilter, limit: PAGE_LIMIT, after: this.nextCursor }).subscribe({
+    this.fetch(this.nextCursor).subscribe({
       next: (page) => {
         this.quotes = [...this.quotes, ...page.items];
         this.nextCursor = page.nextCursor;

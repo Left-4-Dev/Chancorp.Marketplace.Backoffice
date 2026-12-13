@@ -45,6 +45,15 @@ const routes: Routes = [
         path: 'orders', 
         loadChildren: () => import('./features/orders/orders.module').then(m => m.OrdersModule) 
       },
+      // Admin lists of every provider's quotes (read-only detail at quotes/:id) and installments.
+      { 
+        path: 'quotes', 
+        loadChildren: () => import('./features/admin-quotes/admin-quotes.module').then(m => m.AdminQuotesModule) 
+      },
+      { 
+        path: 'installments', 
+        loadChildren: () => import('./features/admin-installments/admin-installments.module').then(m => m.AdminInstallmentsModule) 
+      },
       // One moderation screen: the pending queue (status filter starts at `pending`) and the list of every status.
       { 
         path: 'pending-reviews', 

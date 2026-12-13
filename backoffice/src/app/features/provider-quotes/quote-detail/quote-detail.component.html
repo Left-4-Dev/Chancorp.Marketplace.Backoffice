@@ -5,9 +5,12 @@
         Cotización {{ quote?.quoteNumber || (quote ? '#' + quote.id : '') }}
         <span class="quote-state" *ngIf="quote" [ngClass]="statusClass(quote.status)">{{ statusLabel(quote.status) }}</span>
       </h2>
-      <p *ngIf="quote">Solicitada por {{ quote.clientName || 'el cliente' }} el {{ quote.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+      <p *ngIf="quote">
+        Solicitada por {{ quote.clientName || 'el cliente' }}<ng-container *ngIf="admin"> al proveedor #{{ quote.providerId }}</ng-container>
+        el {{ quote.createdAt | date:'dd/MM/yyyy HH:mm' }}
+      </p>
     </div>
-    <a class="btn-secondary" routerLink="/provider/quotes">
+    <a class="btn-secondary" [routerLink]="listLink">
       <span class="material-icons">arrow_back</span>
       Volver a cotizaciones
     </a>
@@ -41,7 +44,7 @@
       <p class="line" *ngIf="quote.closeReason"><strong>Motivo:</strong> {{ quote.closeReason }}</p>
       <p class="line" *ngIf="quote.orderId">
         La propuesta fue aceptada y se generó el pedido
-        <a routerLink="/provider/search-orders">#{{ quote.orderId }}</a>.
+        <a [routerLink]="ordersLink">#{{ quote.orderId }}</a>.
       </p>
     </div>
 
@@ -102,7 +105,7 @@
 
     <div class="card">
       <h3>Historial de propuestas</h3>
-      <p class="muted" *ngIf="quote.proposals.length === 0">Todavía no enviaste ninguna propuesta.</p>
+      <p class="muted" *ngIf="quote.proposals.length === 0">{{ admin ? 'El proveedor todavía no envió ninguna propuesta.' : 'Todavía no enviaste ninguna propuesta.' }}</p>
 
       <div class="proposal" *ngFor="let proposal of proposalsNewestFirst" [class.current]="proposal.version === quote.currentVersion">
         <div class="proposal-head">

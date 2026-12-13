@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
+  AdminInstallmentListQuery,
   InstallmentCardDto,
   InstallmentListQuery,
   InstallmentViewDto,
@@ -35,6 +36,16 @@ export class InstallmentService {
     params = setIf(params, 'after', query.after);
     params = setIf(params, 'limit', query.limit);
     return this.http.get<Page<InstallmentCardDto>>(`${this.apiUrl}/providers/me/installments`, { params });
+  }
+
+  /** Admin: installments of every provider by due date; no status means the open ones. */
+  listAll(query: AdminInstallmentListQuery = {}): Observable<Page<InstallmentCardDto>> {
+    let params = new HttpParams();
+    params = setIf(params, 'status', query.status);
+    params = setIf(params, 'providerId', query.providerId);
+    params = setIf(params, 'after', query.after);
+    params = setIf(params, 'limit', query.limit);
+    return this.http.get<Page<InstallmentCardDto>>(`${this.apiUrl}/installments`, { params });
   }
 
   /** Client owner, provider owner and admin; 404 for anyone else. */

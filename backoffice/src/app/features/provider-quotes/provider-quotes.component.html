@@ -2,7 +2,8 @@
   <div class="page-header">
     <div class="header-info">
       <h2>Cotizaciones</h2>
-      <p>Responde las solicitudes de cotización de tus clientes con una propuesta de precios y forma de pago</p>
+      <p *ngIf="!admin">Responde las solicitudes de cotización de tus clientes con una propuesta de precios y forma de pago</p>
+      <p *ngIf="admin">Consulta las cotizaciones de todos los proveedores por estado y proveedor</p>
     </div>
   </div>
 
@@ -20,6 +21,15 @@
       <select id="quote-status" [(ngModel)]="statusFilter" (ngModelChange)="loadQuotes()">
         <option value="">Todos</option>
         <option *ngFor="let option of statusOptions" [value]="option.value">{{ option.label }}</option>
+      </select>
+    </div>
+    <div class="filter-group" *ngIf="admin">
+      <label for="quote-provider">Proveedor</label>
+      <select id="quote-provider" [(ngModel)]="selectedProviderId" (ngModelChange)="loadQuotes()" [disabled]="loadingProviders">
+        <option [ngValue]="null">{{ loadingProviders ? 'Cargando...' : 'Todos' }}</option>
+        <option *ngFor="let provider of providers" [ngValue]="provider.id">
+          {{ provider.tradeName || provider.legalName }}
+        </option>
       </select>
     </div>
   </div>
@@ -46,6 +56,7 @@
           <tr>
             <th>N.º</th>
             <th>Cliente</th>
+            <th *ngIf="admin">Proveedor</th>
             <th>Productos</th>
             <th>Estado</th>
             <th>Versión</th>
@@ -59,6 +70,7 @@
           <tr *ngFor="let quote of quotes">
             <td><span class="mono">{{ quote.quoteNumber || '#' + quote.id }}</span></td>
             <td>{{ quote.clientName || '—' }}</td>
+            <td *ngIf="admin">{{ quote.providerName || '#' + quote.providerId }}</td>
             <td>{{ quote.itemCount }}</td>
             <td>
               <span class="quote-state" [ngClass]="statusClass(quote.status)">{{ statusLabel(quote.status) }}</span>
@@ -71,14 +83,14 @@
             <td>{{ quote.validUntil ? (quote.validUntil | date:'dd/MM/yyyy') : '—' }}</td>
             <td>{{ quote.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
             <td>
-              <a class="btn-view" [routerLink]="['/provider/quotes', quote.id]">
+              <a class="btn-view" [routerLink]="[detailBase, quote.id]">
                 <span class="material-icons">visibility</span>
-                {{ quote.status === 'requested' ? 'Responder' : 'Ver detalle' }}
+                {{ quote.status === 'requested' && !admin ? 'Responder' : 'Ver detalle' }}
               </a>
             </td>
           </tr>
           <tr *ngIf="quotes.length === 0 && !loading">
-            <td colspan="9" class="empty-state">
+            <td [attr.colspan]="admin ? 10 : 9" class="empty-state">
               <span class="material-icons">request_quote</span>
               <p>No hay cotizaciones con el filtro seleccionado</p>
             </td>
