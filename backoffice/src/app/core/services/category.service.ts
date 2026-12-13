@@ -1,34 +1,45 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ApiResponse, CategoryDto, CreateCategoryRequest, UpdateCategoryRequest } from '../models';
+import { CategoryDto, CategoryRequest, TaxonStatusRequest } from '../models';
 import { environment } from '../../../environments/environment';
 
+/** Products API v2 `/api/categories`: plain arrays, rows archived instead of deleted. */
 @Injectable({
   providedIn: 'root'
 })
 export class CategoryService {
-  private readonly apiUrl = `${environment.apiUrl}/Category`;
+  private readonly apiUrl = `${environment.apiUrl}/categories`;
 
   constructor(private http: HttpClient) {}
 
-  getAll(): Observable<ApiResponse<CategoryDto>> {
-    return this.http.get<ApiResponse<CategoryDto>>(this.apiUrl);
+  /** Categories ordered by name. `includeInactive` is honored for admins only. */
+  getAll(includeInactive = false): Observable<CategoryDto[]> {
+    let params = new HttpParams();
+    if (includeInactive) params = params.set('includeInactive', 'true');
+    return this.http.get<CategoryDto[]>(this.apiUrl, { params });
   }
 
-  getById(id: number): Observable<ApiResponse<CategoryDto>> {
-    return this.http.get<ApiResponse<CategoryDto>>(`${this.apiUrl}/${id}`);
+  getById(id: number): Observable<CategoryDto> {
+    return this.http.get<CategoryDto>(`${this.apiUrl}/${id}`);
   }
 
-  create(category: CreateCategoryRequest): Observable<ApiResponse<CategoryDto>> {
-    return this.http.post<ApiResponse<CategoryDto>>(this.apiUrl, category);
+  create(category: CategoryRequest): Observable<CategoryDto> {
+    return this.http.post<CategoryDto>(this.apiUrl, category);
   }
 
-  update(id: number, category: UpdateCategoryRequest): Observable<ApiResponse<CategoryDto>> {
-    return this.http.put<ApiResponse<CategoryDto>>(`${this.apiUrl}/${id}`, category);
+  update(id: number, category: CategoryRequest): Observable<CategoryDto> {
+    return this.http.put<CategoryDto>(`${this.apiUrl}/${id}`, category);
   }
 
-  delete(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${this.apiUrl}/${id}`);
+  /** Activates or deactivates (archives) the category. */
+  setStatus(id: number, isActive: boolean): Observable<CategoryDto> {
+    const body: TaxonStatusRequest = { isActive };
+    return this.http.patch<CategoryDto>(`${this.apiUrl}/${id}/status`, body);
+  }
+
+  /** DELETE archives the row (`isActive = false`, 204). */
+  archive(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${id}`);
   }
 }

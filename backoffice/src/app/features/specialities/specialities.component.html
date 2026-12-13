@@ -43,6 +43,11 @@
         </div>
       </div>
       <div class="toolbar-actions">
+        <label class="checkbox-label toolbar-check">
+          <input type="checkbox" [(ngModel)]="includeInactive" (ngModelChange)="onToggleInactive()">
+          <span class="checkmark"></span>
+          Mostrar inactivas
+        </label>
         <button class="btn-icon" (click)="loadSpecialities()" title="Recargar">
           <span class="material-icons">refresh</span>
         </button>
@@ -62,9 +67,9 @@
             <th>Nombre</th>
             <th>Categoría</th>
             <th>Subcategoría</th>
+            <th>Slug</th>
             <th>Descripción</th>
             <th>Estado</th>
-            <th>Fecha Creación</th>
             <th>Acciones</th>
           </tr>
         </thead>
@@ -75,25 +80,32 @@
               <span class="speciality-name">{{ speciality.name }}</span>
             </td>
             <td>
-              <span class="category-badge">{{ getCategoryForSubCategory(speciality.subCategoryId) }}</span>
+              <span class="category-badge">{{ getCategoryForSubCategory(speciality.subcategoryId) }}</span>
             </td>
             <td>
-              <span class="subcategory-badge">{{ getSubCategoryName(speciality.subCategoryId) }}</span>
+              <span class="subcategory-badge">{{ getSubCategoryName(speciality.subcategoryId) }}</span>
             </td>
+            <td><code class="slug-cell">{{ speciality.slug }}</code></td>
             <td class="description-cell">{{ speciality.description }}</td>
             <td>
-              <span class="status-badge" [class.active]="speciality.state" [class.inactive]="!speciality.state">
-                {{ speciality.state ? 'Activo' : 'Inactivo' }}
+              <span class="status-badge" [class.active]="speciality.isActive" [class.inactive]="!speciality.isActive">
+                {{ speciality.isActive ? 'Activo' : 'Inactivo' }}
               </span>
             </td>
-            <td>{{ speciality.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
             <td>
               <div class="action-buttons">
                 <button class="btn-action edit" (click)="openEditModal(speciality)" title="Editar">
                   <span class="material-icons">edit</span>
                 </button>
-                <button class="btn-action delete" (click)="confirmDelete(speciality)" title="Eliminar">
-                  <span class="material-icons">delete</span>
+                <button
+                  class="btn-action toggle"
+                  [class.on]="!speciality.isActive"
+                  (click)="toggleStatus(speciality)"
+                  [title]="speciality.isActive ? 'Desactivar' : 'Activar'">
+                  <span class="material-icons">{{ speciality.isActive ? 'toggle_on' : 'toggle_off' }}</span>
+                </button>
+                <button class="btn-action delete" *ngIf="speciality.isActive" (click)="confirmArchive(speciality)" title="Archivar">
+                  <span class="material-icons">archive</span>
                 </button>
               </div>
             </td>
@@ -108,25 +120,10 @@
       </table>
     </div>
 
-    <div class="pagination" *ngIf="totalPages > 1">
-      <button
-        class="page-btn"
-        [disabled]="currentPage === 1"
-        (click)="changePage(currentPage - 1)">
-        <span class="material-icons">chevron_left</span>
-      </button>
-      <button
-        *ngFor="let page of getPages()"
-        class="page-btn"
-        [class.active]="page === currentPage"
-        (click)="changePage(page)">
-        {{ page }}
-      </button>
-      <button
-        class="page-btn"
-        [disabled]="currentPage === totalPages"
-        (click)="changePage(currentPage + 1)">
-        <span class="material-icons">chevron_right</span>
+    <div class="load-more" *ngIf="nextCursor !== null">
+      <span>{{ specialities.length }} especialidades cargadas</span>
+      <button class="btn-secondary" (click)="loadMore()" [disabled]="loadingMore">
+        {{ loadingMore ? 'Cargando...' : 'Cargar más' }}
       </button>
     </div>
   </div>
@@ -142,6 +139,10 @@
       </button>
     </div>
     <div class="modal-body">
+      <div class="error-message" *ngIf="modalError">
+        <span class="material-icons">error</span>
+        {{ modalError }}
+      </div>
       <div class="form-group">
         <label for="modalCategory">Categoría</label>
         <select id="modalCategory" [(ngModel)]="modalSelectedCategoryId" (ngModelChange)="onModalCategoryChange()">
@@ -151,7 +152,7 @@
       </div>
       <div class="form-group">
         <label for="subCategory">Subcategoría</label>
-        <select id="subCategory" [(ngModel)]="formData.subCategoryId" [disabled]="!modalSelectedCategoryId || loadingModalSubcategories">
+        <select id="subCategory" [(ngModel)]="formData.subcategoryId" [disabled]="!modalSelectedCategoryId || loadingModalSubcategories">
           <option [ngValue]="0">{{ loadingModalSubcategories ? 'Cargando...' : '-- Seleccione subcategoría --' }}</option>
           <option *ngFor="let sub of modalSubcategories" [ngValue]="sub.id">{{ sub.name }}</option>
         </select>
@@ -165,6 +166,14 @@
           placeholder="Nombre de la especialidad">
       </div>
       <div class="form-group">
+        <label for="slug">Slug</label>
+        <input
+          type="text"
+          id="slug"
+          [(ngModel)]="formData.slug"
+          placeholder="Se genera a partir del nombre si lo dejas vacío">
+      </div>
+      <div class="form-group">
         <label for="description">Descripción</label>
         <textarea
           id="description"
@@ -172,39 +181,32 @@
           placeholder="Descripción de la especialidad"
           rows="3"></textarea>
       </div>
-      <div class="form-group">
-        <label class="checkbox-label">
-          <input type="checkbox" [(ngModel)]="formData.state">
-          <span class="checkmark"></span>
-          Estado Activo
-        </label>
-      </div>
     </div>
     <div class="modal-footer">
       <button class="btn-secondary" (click)="closeModal()">Cancelar</button>
-      <button class="btn-primary" (click)="saveSpeciality()">
+      <button class="btn-primary" (click)="saveSpeciality()" [disabled]="saving || !formData.name.trim() || !formData.subcategoryId">
         {{ modalMode === 'create' ? 'Crear' : 'Guardar' }}
       </button>
     </div>
   </div>
 </div>
 
-<!-- Modal Confirmar Eliminación -->
-<div class="modal-overlay" *ngIf="showDeleteConfirm" (click)="cancelDelete()">
+<!-- Modal Confirmar Archivado -->
+<div class="modal-overlay" *ngIf="showArchiveConfirm" (click)="cancelArchive()">
   <div class="modal modal-sm" (click)="$event.stopPropagation()">
     <div class="modal-header danger">
-      <h3>Confirmar Eliminación</h3>
-      <button class="close-btn" (click)="cancelDelete()">
+      <h3>Confirmar Archivado</h3>
+      <button class="close-btn" (click)="cancelArchive()">
         <span class="material-icons">close</span>
       </button>
     </div>
     <div class="modal-body">
-      <p>¿Estás seguro de que deseas eliminar la especialidad <strong>{{ specialityToDelete?.name }}</strong>?</p>
-      <p class="warning-text">Esta acción no se puede deshacer.</p>
+      <p>¿Estás seguro de que deseas archivar la especialidad <strong>{{ specialityToArchive?.name }}</strong>?</p>
+      <p class="warning-text">La especialidad dejará de estar disponible; podrás reactivarla después.</p>
     </div>
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="cancelDelete()">Cancelar</button>
-      <button class="btn-danger" (click)="deleteSpeciality()">Eliminar</button>
+      <button class="btn-secondary" (click)="cancelArchive()">Cancelar</button>
+      <button class="btn-danger" (click)="archiveSpeciality()">Archivar</button>
     </div>
   </div>
 </div>

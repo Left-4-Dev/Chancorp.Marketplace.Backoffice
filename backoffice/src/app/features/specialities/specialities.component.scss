@@ -597,3 +597,63 @@
     align-items: stretch;
   }
 }
+
+// v2 taxonomy additions: slug column, activate/deactivate toggle, inactive filter, disabled save
+.slug-cell {
+  font-size: 0.8rem;
+  color: #6B7280;
+  background: #F5F6FA;
+  padding: 0.125rem 0.5rem;
+  border-radius: 6px;
+}
+
+.toolbar-actions {
+  align-items: center;
+}
+
+.toolbar-check {
+  font-size: 0.875rem;
+  color: #6B7280;
+  margin-right: 0.5rem;
+  white-space: nowrap;
+}
+
+.btn-action.toggle {
+  background: #F3F4F6;
+  color: #6B7280;
+
+  &.on {
+    background: #D1FAE5;
+    color: #059669;
+  }
+
+  &:hover {
+    background: #E5E7EB;
+  }
+}
+
+.modal-body .error-message {
+  margin-bottom: 1rem;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.load-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem;
+  border-top: 1px solid #E5E7EB;
+  font-size: 0.875rem;
+  color: #6B7280;
+
+  .btn-secondary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}

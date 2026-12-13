@@ -37,6 +37,11 @@
         </div>
       </div>
       <div class="toolbar-actions">
+        <label class="checkbox-label toolbar-check">
+          <input type="checkbox" [(ngModel)]="includeInactive" (ngModelChange)="onToggleInactive()">
+          <span class="checkmark"></span>
+          Mostrar inactivas
+        </label>
         <button class="btn-icon" (click)="loadSubcategories()" title="Recargar">
           <span class="material-icons">refresh</span>
         </button>
@@ -55,9 +60,9 @@
             <th>ID</th>
             <th>Nombre</th>
             <th>Categoría</th>
+            <th>Slug</th>
             <th>Descripción</th>
             <th>Estado</th>
-            <th>Fecha Creación</th>
             <th>Acciones</th>
           </tr>
         </thead>
@@ -70,20 +75,27 @@
             <td>
               <span class="category-badge">{{ getCategoryName(subcategory.categoryId) }}</span>
             </td>
+            <td><code class="slug-cell">{{ subcategory.slug }}</code></td>
             <td class="description-cell">{{ subcategory.description }}</td>
             <td>
-              <span class="status-badge" [class.active]="subcategory.state" [class.inactive]="!subcategory.state">
-                {{ subcategory.state ? 'Activo' : 'Inactivo' }}
+              <span class="status-badge" [class.active]="subcategory.isActive" [class.inactive]="!subcategory.isActive">
+                {{ subcategory.isActive ? 'Activo' : 'Inactivo' }}
               </span>
             </td>
-            <td>{{ subcategory.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
             <td>
               <div class="action-buttons">
                 <button class="btn-action edit" (click)="openEditModal(subcategory)" title="Editar">
                   <span class="material-icons">edit</span>
                 </button>
-                <button class="btn-action delete" (click)="confirmDelete(subcategory)" title="Eliminar">
-                  <span class="material-icons">delete</span>
+                <button
+                  class="btn-action toggle"
+                  [class.on]="!subcategory.isActive"
+                  (click)="toggleStatus(subcategory)"
+                  [title]="subcategory.isActive ? 'Desactivar' : 'Activar'">
+                  <span class="material-icons">{{ subcategory.isActive ? 'toggle_on' : 'toggle_off' }}</span>
+                </button>
+                <button class="btn-action delete" *ngIf="subcategory.isActive" (click)="confirmArchive(subcategory)" title="Archivar">
+                  <span class="material-icons">archive</span>
                 </button>
               </div>
             </td>
@@ -132,10 +144,14 @@
       </button>
     </div>
     <div class="modal-body">
+      <div class="error-message" *ngIf="modalError">
+        <span class="material-icons">error</span>
+        {{ modalError }}
+      </div>
       <div class="form-group">
         <label for="category">Categoría</label>
         <select id="category" [(ngModel)]="formData.categoryId">
-          <option *ngFor="let cat of categories" [ngValue]="cat.id">{{ cat.name }}</option>
+          <option *ngFor="let cat of formCategories" [ngValue]="cat.id">{{ cat.name }}</option>
         </select>
       </div>
       <div class="form-group">
@@ -147,6 +163,14 @@
           placeholder="Nombre de la subcategoría">
       </div>
       <div class="form-group">
+        <label for="slug">Slug</label>
+        <input
+          type="text"
+          id="slug"
+          [(ngModel)]="formData.slug"
+          placeholder="Se genera a partir del nombre si lo dejas vacío">
+      </div>
+      <div class="form-group">
         <label for="description">Descripción</label>
         <textarea 
           id="description" 
@@ -154,39 +178,32 @@
           placeholder="Descripción de la subcategoría"
           rows="3"></textarea>
       </div>
-      <div class="form-group">
-        <label class="checkbox-label">
-          <input type="checkbox" [(ngModel)]="formData.state">
-          <span class="checkmark"></span>
-          Estado Activo
-        </label>
-      </div>
     </div>
     <div class="modal-footer">
       <button class="btn-secondary" (click)="closeModal()">Cancelar</button>
-      <button class="btn-primary" (click)="saveSubcategory()">
+      <button class="btn-primary" (click)="saveSubcategory()" [disabled]="saving || !formData.name.trim() || !formData.categoryId">
         {{ modalMode === 'create' ? 'Crear' : 'Guardar' }}
       </button>
     </div>
   </div>
 </div>
 
-<!-- Modal Confirmar Eliminación -->
-<div class="modal-overlay" *ngIf="showDeleteConfirm" (click)="cancelDelete()">
+<!-- Modal Confirmar Archivado -->
+<div class="modal-overlay" *ngIf="showArchiveConfirm" (click)="cancelArchive()">
   <div class="modal modal-sm" (click)="$event.stopPropagation()">
     <div class="modal-header danger">
-      <h3>Confirmar Eliminación</h3>
-      <button class="close-btn" (click)="cancelDelete()">
+      <h3>Confirmar Archivado</h3>
+      <button class="close-btn" (click)="cancelArchive()">
         <span class="material-icons">close</span>
       </button>
     </div>
     <div class="modal-body">
-      <p>¿Estás seguro de que deseas eliminar la subcategoría <strong>{{ subcategoryToDelete?.name }}</strong>?</p>
-      <p class="warning-text">Esta acción no se puede deshacer.</p>
+      <p>¿Estás seguro de que deseas archivar la subcategoría <strong>{{ subcategoryToArchive?.name }}</strong>?</p>
+      <p class="warning-text">La subcategoría dejará de estar disponible; podrás reactivarla después.</p>
     </div>
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="cancelDelete()">Cancelar</button>
-      <button class="btn-danger" (click)="deleteSubcategory()">Eliminar</button>
+      <button class="btn-secondary" (click)="cancelArchive()">Cancelar</button>
+      <button class="btn-danger" (click)="archiveSubcategory()">Archivar</button>
     </div>
   </div>
 </div>

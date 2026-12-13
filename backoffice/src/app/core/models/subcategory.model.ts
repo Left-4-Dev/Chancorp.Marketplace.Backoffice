@@ -1,23 +1,17 @@
+/** Row of `/api/subcategories`; `categoryId` is the parent category. */
 export interface SubCategoryDto {
   id: number;
   categoryId: number;
   name: string;
-  description: string;
-  state: boolean;
-  createdAt: string;
-  updatedAt: string;
+  slug: string;
+  description: string | null;
+  isActive: boolean;
 }
 
-export interface CreateSubCategoryRequest {
+/** Body of POST and PUT `/api/subcategories`. The parent must exist and be active (422 `parent_not_found`). */
+export interface SubCategoryRequest {
   categoryId: number;
   name: string;
-  description: string;
-  state: boolean;
-}
-
-export interface UpdateSubCategoryRequest {
-  categoryId: number;
-  name: string;
-  description: string;
-  state: boolean;
+  slug?: string;
+  description?: string;
 }

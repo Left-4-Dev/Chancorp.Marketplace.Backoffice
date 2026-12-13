@@ -1,20 +1,27 @@
+/**
+ * Category tree row of the Products API v2 (`/api/categories`).
+ * Categories, subcategories and specialities share this shape; rows are archived
+ * (`isActive = false`), never deleted.
+ */
 export interface CategoryDto {
   id: number;
   name: string;
-  description: string;
-  state: boolean;
-  createdAt: string;
-  updatedAt: string;
+  slug: string;
+  description: string | null;
+  isActive: boolean;
 }
 
-export interface CreateCategoryRequest {
+/**
+ * Body of POST and PUT `/api/categories`. Without `slug` the server derives it from
+ * the name on create and keeps the current one on update.
+ */
+export interface CategoryRequest {
   name: string;
-  description: string;
-  state: boolean;
+  slug?: string;
+  description?: string;
 }
 
-export interface UpdateCategoryRequest {
-  name: string;
-  description: string;
-  state: boolean;
+/** Body of PATCH `/api/{categories|subcategories|specialities}/{id}/status`. */
+export interface TaxonStatusRequest {
+  isActive: boolean;
 }

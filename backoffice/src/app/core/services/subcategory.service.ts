@@ -1,38 +1,50 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ApiResponse, SubCategoryDto, CreateSubCategoryRequest, UpdateSubCategoryRequest } from '../models';
+import { SubCategoryDto, SubCategoryRequest, TaxonStatusRequest } from '../models';
 import { environment } from '../../../environments/environment';
 
+/** Products API v2 `/api/subcategories`: plain arrays, rows archived instead of deleted. */
 @Injectable({
   providedIn: 'root'
 })
 export class SubCategoryService {
-  private readonly apiUrl = `${environment.apiUrl}/SubCategory`;
+  private readonly apiUrl = `${environment.apiUrl}/subcategories`;
 
   constructor(private http: HttpClient) {}
 
-  getAll(): Observable<ApiResponse<SubCategoryDto>> {
-    return this.http.get<ApiResponse<SubCategoryDto>>(this.apiUrl);
+  /** Subcategories of every category, or of one when `categoryId` is given. `includeInactive` is honored for admins only. */
+  getAll(options: { categoryId?: number; includeInactive?: boolean } = {}): Observable<SubCategoryDto[]> {
+    let params = new HttpParams();
+    if (options.categoryId) params = params.set('categoryId', options.categoryId);
+    if (options.includeInactive) params = params.set('includeInactive', 'true');
+    return this.http.get<SubCategoryDto[]>(this.apiUrl, { params });
   }
 
-  getById(id: number): Observable<ApiResponse<SubCategoryDto>> {
-    return this.http.get<ApiResponse<SubCategoryDto>>(`${this.apiUrl}/${id}`);
+  getById(id: number): Observable<SubCategoryDto> {
+    return this.http.get<SubCategoryDto>(`${this.apiUrl}/${id}`);
   }
 
-  getByCategoryId(categoryId: number): Observable<ApiResponse<SubCategoryDto>> {
-    return this.http.get<ApiResponse<SubCategoryDto>>(`${this.apiUrl}/category/${categoryId}`);
+  getByCategoryId(categoryId: number, includeInactive = false): Observable<SubCategoryDto[]> {
+    return this.getAll({ categoryId, includeInactive });
   }
 
-  create(subCategory: CreateSubCategoryRequest): Observable<ApiResponse<SubCategoryDto>> {
-    return this.http.post<ApiResponse<SubCategoryDto>>(this.apiUrl, subCategory);
+  create(subCategory: SubCategoryRequest): Observable<SubCategoryDto> {
+    return this.http.post<SubCategoryDto>(this.apiUrl, subCategory);
   }
 
-  update(id: number, subCategory: UpdateSubCategoryRequest): Observable<ApiResponse<SubCategoryDto>> {
-    return this.http.put<ApiResponse<SubCategoryDto>>(`${this.apiUrl}/${id}`, subCategory);
+  update(id: number, subCategory: SubCategoryRequest): Observable<SubCategoryDto> {
+    return this.http.put<SubCategoryDto>(`${this.apiUrl}/${id}`, subCategory);
   }
 
-  delete(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${this.apiUrl}/${id}`);
+  /** Activates or deactivates (archives) the subcategory. */
+  setStatus(id: number, isActive: boolean): Observable<SubCategoryDto> {
+    const body: TaxonStatusRequest = { isActive };
+    return this.http.patch<SubCategoryDto>(`${this.apiUrl}/${id}/status`, body);
+  }
+
+  /** DELETE archives the row (`isActive = false`, 204). */
+  archive(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${id}`);
   }
 }

@@ -1,6 +1,7 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { CategoryDto, CreateCategoryRequest, UpdateCategoryRequest } from '../../core/models';
+import { CategoryDto, CategoryRequest } from '../../core/models';
 import { CategoryService } from '../../core/services';
+import { getErrorMessage } from '../../core/utils/http-error';
 
 @Component({
   selector: 'app-categories',
@@ -14,29 +15,28 @@ export class CategoriesComponent implements OnInit {
   loading = false;
   error = '';
 
-  // Paginación
+  // Paginación (la API devuelve la lista completa; se pagina en el cliente)
   currentPage = 1;
   pageSize = 10;
   totalPages = 1;
 
-  // Búsqueda
+  // Filtros
   searchTerm = '';
+  includeInactive = true;
 
   // Modal
   showModal = false;
   modalMode: 'create' | 'edit' = 'create';
+  modalError = '';
+  saving = false;
   selectedCategory: CategoryDto | null = null;
 
   // Formulario
-  formData: CreateCategoryRequest = {
-    name: '',
-    description: '',
-    state: true
-  };
+  formData = { name: '', slug: '', description: '' };
 
-  // Confirmación de eliminación
-  showDeleteConfirm = false;
-  categoryToDelete: CategoryDto | null = null;
+  // Confirmación de archivado
+  showArchiveConfirm = false;
+  categoryToArchive: CategoryDto | null = null;
 
   constructor(
     private categoryService: CategoryService,
@@ -50,20 +50,16 @@ export class CategoriesComponent implements OnInit {
   loadCategories(): void {
     this.loading = true;
     this.error = '';
-    
-    this.categoryService.getAll().subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.categories = response.dataLista;
-          this.applyFilter();
-        } else {
-          this.error = response.mensaje || 'Error al cargar categorías';
-        }
+
+    this.categoryService.getAll(this.includeInactive).subscribe({
+      next: (categories) => {
+        this.categories = categories;
+        this.applyFilter();
         this.loading = false;
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.error = 'Error de conexión al cargar categorías';
+        this.error = getErrorMessage(err, 'Error al cargar categorías');
         this.loading = false;
         this.cdr.detectChanges();
       }
@@ -72,16 +68,18 @@ export class CategoriesComponent implements OnInit {
 
   applyFilter(): void {
     let filtered = this.categories;
-    
+
     if (this.searchTerm) {
       const term = this.searchTerm.toLowerCase();
-      filtered = this.categories.filter(cat => 
-        cat.name.toLowerCase().includes(term) || 
-        cat.description.toLowerCase().includes(term)
+      filtered = this.categories.filter(cat =>
+        cat.name.toLowerCase().includes(term) ||
+        cat.slug.toLowerCase().includes(term) ||
+        (cat.description ?? '').toLowerCase().includes(term)
       );
     }
-    
+
     this.totalPages = Math.ceil(filtered.length / this.pageSize);
+    if (this.currentPage > this.totalPages) this.currentPage = Math.max(1, this.totalPages);
     const start = (this.currentPage - 1) * this.pageSize;
     this.filteredCategories = filtered.slice(start, start + this.pageSize);
   }
@@ -89,6 +87,11 @@ export class CategoriesComponent implements OnInit {
   onSearch(): void {
     this.currentPage = 1;
     this.applyFilter();
+  }
+
+  onToggleInactive(): void {
+    this.currentPage = 1;
+    this.loadCategories();
   }
 
   changePage(page: number): void {
@@ -100,8 +103,9 @@ export class CategoriesComponent implements OnInit {
 
   openCreateModal(): void {
     this.modalMode = 'create';
-    this.formData = { name: '', description: '', state: true };
+    this.formData = { name: '', slug: '', description: '' };
     this.selectedCategory = null;
+    this.modalError = '';
     this.showModal = true;
   }
 
@@ -110,82 +114,93 @@ export class CategoriesComponent implements OnInit {
     this.selectedCategory = category;
     this.formData = {
       name: category.name,
-      description: category.description,
-      state: category.state
+      slug: category.slug,
+      description: category.description ?? ''
     };
+    this.modalError = '';
     this.showModal = true;
   }
 
   closeModal(): void {
     this.showModal = false;
     this.selectedCategory = null;
+    this.modalError = '';
   }
 
   saveCategory(): void {
+    const request: CategoryRequest = {
+      name: this.formData.name.trim(),
+      description: this.formData.description.trim()
+    };
+    // Without a slug the API derives it from the name (create) or keeps the current one (update).
+    const slug = this.formData.slug.trim();
+    if (slug) request.slug = slug;
+
+    this.saving = true;
+    this.modalError = '';
+
     if (this.modalMode === 'create') {
-      this.categoryService.create(this.formData).subscribe({
-        next: (response) => {
-          if (response.success) {
-            this.loadCategories();
-            this.closeModal();
-          } else {
-            this.error = response.mensaje || 'Error al crear categoría';
-          }
-        },
-        error: () => {
-          this.error = 'Error al crear categoría';
-        }
+      this.categoryService.create(request).subscribe({
+        next: () => this.onSaved(),
+        error: (err) => this.onSaveError(err, 'Error al crear categoría')
       });
     } else if (this.selectedCategory) {
-      const updateData: UpdateCategoryRequest = {
-        name: this.formData.name,
-        description: this.formData.description,
-        state: this.formData.state
-      };
-      
-      this.categoryService.update(this.selectedCategory.id, updateData).subscribe({
-        next: (response) => {
-          if (response.success) {
-            this.loadCategories();
-            this.closeModal();
-          } else {
-            this.error = response.mensaje || 'Error al actualizar categoría';
-          }
-        },
-        error: () => {
-          this.error = 'Error al actualizar categoría';
-        }
+      this.categoryService.update(this.selectedCategory.id, request).subscribe({
+        next: () => this.onSaved(),
+        error: (err) => this.onSaveError(err, 'Error al actualizar categoría')
       });
     }
   }
 
-  confirmDelete(category: CategoryDto): void {
-    this.categoryToDelete = category;
-    this.showDeleteConfirm = true;
+  private onSaved(): void {
+    this.saving = false;
+    this.closeModal();
+    this.loadCategories();
   }
 
-  cancelDelete(): void {
-    this.categoryToDelete = null;
-    this.showDeleteConfirm = false;
+  private onSaveError(err: unknown, fallback: string): void {
+    this.saving = false;
+    this.modalError = getErrorMessage(err, fallback);
+    this.cdr.detectChanges();
   }
 
-  deleteCategory(): void {
-    if (this.categoryToDelete) {
-      this.categoryService.delete(this.categoryToDelete.id).subscribe({
-        next: (response) => {
-          if (response.success) {
-            this.loadCategories();
-          } else {
-            this.error = response.mensaje || 'Error al eliminar categoría';
-          }
-          this.cancelDelete();
-        },
-        error: () => {
-          this.error = 'Error al eliminar categoría';
-          this.cancelDelete();
-        }
-      });
-    }
+  /** Activate or deactivate through PATCH /api/categories/{id}/status. */
+  toggleStatus(category: CategoryDto): void {
+    this.error = '';
+    this.categoryService.setStatus(category.id, !category.isActive).subscribe({
+      next: () => this.loadCategories(),
+      error: (err) => {
+        this.error = getErrorMessage(err, 'Error al cambiar el estado de la categoría');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  confirmArchive(category: CategoryDto): void {
+    this.categoryToArchive = category;
+    this.showArchiveConfirm = true;
+  }
+
+  cancelArchive(): void {
+    this.categoryToArchive = null;
+    this.showArchiveConfirm = false;
+  }
+
+  /** DELETE archives the category (isActive = false); it is never removed. */
+  archiveCategory(): void {
+    if (!this.categoryToArchive) return;
+
+    this.categoryService.archive(this.categoryToArchive.id).subscribe({
+      next: () => {
+        this.cancelArchive();
+        this.loadCategories();
+      },
+      error: (err) => {
+        this.error = getErrorMessage(err, 'Error al archivar categoría');
+        this.cancelArchive();
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   getPages(): number[] {
@@ -193,11 +208,11 @@ export class CategoriesComponent implements OnInit {
     const maxVisiblePages = 5;
     let startPage = Math.max(1, this.currentPage - Math.floor(maxVisiblePages / 2));
     let endPage = Math.min(this.totalPages, startPage + maxVisiblePages - 1);
-    
+
     if (endPage - startPage + 1 < maxVisiblePages) {
       startPage = Math.max(1, endPage - maxVisiblePages + 1);
     }
-    
+
     for (let i = startPage; i <= endPage; i++) {
       pages.push(i);
     }

@@ -1,6 +1,7 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { SubCategoryDto, CategoryDto, CreateSubCategoryRequest, UpdateSubCategoryRequest } from '../../core/models';
+import { SubCategoryDto, CategoryDto, SubCategoryRequest } from '../../core/models';
 import { SubCategoryService, CategoryService } from '../../core/services';
+import { getErrorMessage } from '../../core/utils/http-error';
 
 @Component({
   selector: 'app-subcategories',
@@ -15,7 +16,7 @@ export class SubcategoriesComponent implements OnInit {
   loading = false;
   error = '';
 
-  // Paginación
+  // Paginación (la API devuelve la lista completa; se pagina en el cliente)
   currentPage = 1;
   pageSize = 10;
   totalPages = 1;
@@ -23,23 +24,21 @@ export class SubcategoriesComponent implements OnInit {
   // Filtros
   searchTerm = '';
   filterCategoryId: number | null = null;
+  includeInactive = true;
 
   // Modal
   showModal = false;
   modalMode: 'create' | 'edit' = 'create';
+  modalError = '';
+  saving = false;
   selectedSubcategory: SubCategoryDto | null = null;
 
   // Formulario
-  formData: CreateSubCategoryRequest = {
-    categoryId: 0,
-    name: '',
-    description: '',
-    state: true
-  };
+  formData = { categoryId: 0, name: '', slug: '', description: '' };
 
-  // Confirmación de eliminación
-  showDeleteConfirm = false;
-  subcategoryToDelete: SubCategoryDto | null = null;
+  // Confirmación de archivado
+  showArchiveConfirm = false;
+  subcategoryToArchive: SubCategoryDto | null = null;
 
   constructor(
     private subcategoryService: SubCategoryService,
@@ -52,12 +51,12 @@ export class SubcategoriesComponent implements OnInit {
     this.loadSubcategories();
   }
 
+  /** Parents are loaded with inactive rows too, so rows under an archived category still show their parent name. */
   loadCategories(): void {
-    this.categoryService.getAll().subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.categories = response.dataLista;
-        }
+    this.categoryService.getAll(true).subscribe({
+      next: (categories) => {
+        this.categories = categories;
+        this.cdr.detectChanges();
       },
       error: (err) => {
         console.error('Error loading categories:', err);
@@ -68,43 +67,44 @@ export class SubcategoriesComponent implements OnInit {
   loadSubcategories(): void {
     this.loading = true;
     this.error = '';
-    
-    this.subcategoryService.getAll().subscribe({
-      next: (response) => {
-        if (response.success && response.dataLista) {
-          this.subcategories = response.dataLista;
-          this.applyFilter();
-        } else {
-          this.error = response.mensaje || 'Error al cargar subcategorías';
-        }
+
+    this.subcategoryService.getAll({
+      categoryId: this.filterCategoryId ?? undefined,
+      includeInactive: this.includeInactive
+    }).subscribe({
+      next: (subcategories) => {
+        this.subcategories = subcategories;
+        this.applyFilter();
         this.loading = false;
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.error = 'Error de conexión al cargar subcategorías';
+        this.error = getErrorMessage(err, 'Error al cargar subcategorías');
         this.loading = false;
         this.cdr.detectChanges();
-        console.error(err);
       }
     });
   }
 
+  /** Category options for the create/edit form: active ones, plus the current parent when editing. */
+  get formCategories(): CategoryDto[] {
+    return this.categories.filter(c => c.isActive || c.id === this.selectedSubcategory?.categoryId);
+  }
+
   applyFilter(): void {
     let filtered = this.subcategories;
-    
+
     if (this.searchTerm) {
       const term = this.searchTerm.toLowerCase();
-      filtered = filtered.filter(sub => 
-        sub.name.toLowerCase().includes(term) || 
-        sub.description.toLowerCase().includes(term)
+      filtered = filtered.filter(sub =>
+        sub.name.toLowerCase().includes(term) ||
+        sub.slug.toLowerCase().includes(term) ||
+        (sub.description ?? '').toLowerCase().includes(term)
       );
     }
 
-    if (this.filterCategoryId) {
-      filtered = filtered.filter(sub => sub.categoryId === this.filterCategoryId);
-    }
-    
     this.totalPages = Math.ceil(filtered.length / this.pageSize);
+    if (this.currentPage > this.totalPages) this.currentPage = Math.max(1, this.totalPages);
     const start = (this.currentPage - 1) * this.pageSize;
     this.filteredSubcategories = filtered.slice(start, start + this.pageSize);
   }
@@ -114,9 +114,15 @@ export class SubcategoriesComponent implements OnInit {
     this.applyFilter();
   }
 
+  /** The category filter is applied by the API (`?categoryId=`). */
   onFilterCategory(): void {
     this.currentPage = 1;
-    this.applyFilter();
+    this.loadSubcategories();
+  }
+
+  onToggleInactive(): void {
+    this.currentPage = 1;
+    this.loadSubcategories();
   }
 
   changePage(page: number): void {
@@ -133,8 +139,9 @@ export class SubcategoriesComponent implements OnInit {
 
   openCreateModal(): void {
     this.modalMode = 'create';
-    this.formData = { categoryId: this.categories[0]?.id || 0, name: '', description: '', state: true };
     this.selectedSubcategory = null;
+    this.formData = { categoryId: this.filterCategoryId ?? this.formCategories[0]?.id ?? 0, name: '', slug: '', description: '' };
+    this.modalError = '';
     this.showModal = true;
   }
 
@@ -144,83 +151,94 @@ export class SubcategoriesComponent implements OnInit {
     this.formData = {
       categoryId: subcategory.categoryId,
       name: subcategory.name,
-      description: subcategory.description,
-      state: subcategory.state
+      slug: subcategory.slug,
+      description: subcategory.description ?? ''
     };
+    this.modalError = '';
     this.showModal = true;
   }
 
   closeModal(): void {
     this.showModal = false;
     this.selectedSubcategory = null;
+    this.modalError = '';
   }
 
   saveSubcategory(): void {
+    const request: SubCategoryRequest = {
+      categoryId: this.formData.categoryId,
+      name: this.formData.name.trim(),
+      description: this.formData.description.trim()
+    };
+    // Without a slug the API derives it from the name (create) or keeps the current one (update).
+    const slug = this.formData.slug.trim();
+    if (slug) request.slug = slug;
+
+    this.saving = true;
+    this.modalError = '';
+
     if (this.modalMode === 'create') {
-      this.subcategoryService.create(this.formData).subscribe({
-        next: (response) => {
-          if (response.success) {
-            this.loadSubcategories();
-            this.closeModal();
-          } else {
-            this.error = response.mensaje || 'Error al crear subcategoría';
-          }
-        },
-        error: () => {
-          this.error = 'Error al crear subcategoría';
-        }
+      this.subcategoryService.create(request).subscribe({
+        next: () => this.onSaved(),
+        error: (err) => this.onSaveError(err, 'Error al crear subcategoría')
       });
     } else if (this.selectedSubcategory) {
-      const updateData: UpdateSubCategoryRequest = {
-        categoryId: this.formData.categoryId,
-        name: this.formData.name,
-        description: this.formData.description,
-        state: this.formData.state
-      };
-      
-      this.subcategoryService.update(this.selectedSubcategory.id, updateData).subscribe({
-        next: (response) => {
-          if (response.success) {
-            this.loadSubcategories();
-            this.closeModal();
-          } else {
-            this.error = response.mensaje || 'Error al actualizar subcategoría';
-          }
-        },
-        error: () => {
-          this.error = 'Error al actualizar subcategoría';
-        }
+      this.subcategoryService.update(this.selectedSubcategory.id, request).subscribe({
+        next: () => this.onSaved(),
+        error: (err) => this.onSaveError(err, 'Error al actualizar subcategoría')
       });
     }
   }
 
-  confirmDelete(subcategory: SubCategoryDto): void {
-    this.subcategoryToDelete = subcategory;
-    this.showDeleteConfirm = true;
+  private onSaved(): void {
+    this.saving = false;
+    this.closeModal();
+    this.loadSubcategories();
   }
 
-  cancelDelete(): void {
-    this.subcategoryToDelete = null;
-    this.showDeleteConfirm = false;
+  private onSaveError(err: unknown, fallback: string): void {
+    this.saving = false;
+    this.modalError = getErrorMessage(err, fallback);
+    this.cdr.detectChanges();
   }
 
-  deleteSubcategory(): void {
-    if (this.subcategoryToDelete) {
-      this.subcategoryService.delete(this.subcategoryToDelete.id).subscribe({
-        next: (response) => {
-          if (response.success) {
-            this.loadSubcategories();
-          } else {
-            this.error = response.mensaje || 'Error al eliminar subcategoría';
-          }
-          this.cancelDelete();
-        },
-        error: () => {
-          this.error = 'Error al eliminar subcategoría';
-          this.cancelDelete();
-        }
-      });
-    }
+  /** Activate or deactivate through PATCH /api/subcategories/{id}/status. */
+  toggleStatus(subcategory: SubCategoryDto): void {
+    this.error = '';
+    this.subcategoryService.setStatus(subcategory.id, !subcategory.isActive).subscribe({
+      next: () => this.loadSubcategories(),
+      error: (err) => {
+        this.error = getErrorMessage(err, 'Error al cambiar el estado de la subcategoría');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  confirmArchive(subcategory: SubCategoryDto): void {
+    this.subcategoryToArchive = subcategory;
+    this.showArchiveConfirm = true;
+  }
+
+  cancelArchive(): void {
+    this.subcategoryToArchive = null;
+    this.showArchiveConfirm = false;
+  }
+
+  /** DELETE archives the subcategory (isActive = false); it is never removed. */
+  archiveSubcategory(): void {
+    if (!this.subcategoryToArchive) return;
+
+    this.subcategoryService.archive(this.subcategoryToArchive.id).subscribe({
+      next: () => {
+        this.cancelArchive();
+        this.loadSubcategories();
+      },
+      error: (err) => {
+        this.error = getErrorMessage(err, 'Error al archivar subcategoría');
+        this.cancelArchive();
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   getPages(): number[] {
@@ -228,11 +246,11 @@ export class SubcategoriesComponent implements OnInit {
     const maxVisiblePages = 5;
     let startPage = Math.max(1, this.currentPage - Math.floor(maxVisiblePages / 2));
     let endPage = Math.min(this.totalPages, startPage + maxVisiblePages - 1);
-    
+
     if (endPage - startPage + 1 < maxVisiblePages) {
       startPage = Math.max(1, endPage - maxVisiblePages + 1);
     }
-    
+
     for (let i = startPage; i <= endPage; i++) {
       pages.push(i);
     }
