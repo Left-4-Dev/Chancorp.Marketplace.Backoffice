@@ -1,0 +1,68 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="header-info">
+      <h2>Notificaciones</h2>
+      <p>Avisos sobre cotizaciones, cuotas, comprobantes y reseñas</p>
+    </div>
+  </div>
+
+  <div class="error-message" *ngIf="error">
+    <span class="material-icons">error</span>
+    {{ error }}
+    <button class="close-btn" (click)="error = ''">
+      <span class="material-icons">close</span>
+    </button>
+  </div>
+
+  <div class="list-card">
+    <div class="list-toolbar">
+      <label class="unread-filter">
+        <input type="checkbox" [(ngModel)]="unreadOnly" (ngModelChange)="loadNotifications()">
+        Solo no leídas
+      </label>
+      <div class="toolbar-actions">
+        <button class="btn-icon" (click)="loadNotifications()" title="Recargar">
+          <span class="material-icons">refresh</span>
+        </button>
+        <button class="btn-secondary" [disabled]="markingAll || !hasUnread" (click)="markAllRead()">
+          {{ markingAll ? 'Marcando...' : 'Marcar todas como leídas' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="list-wrapper">
+      <div class="loading-overlay" *ngIf="loading">
+        <div class="spinner"></div>
+        <span>Cargando...</span>
+      </div>
+
+      <ul class="notification-list">
+        <li *ngFor="let notification of notifications"
+            class="notification-item"
+            [class.unread]="!notification.readAt"
+            [class.clickable]="!!link(notification) || !notification.readAt"
+            (click)="open(notification)">
+          <span class="material-icons item-icon">{{ icon(notification.type) }}</span>
+          <div class="item-content">
+            <div class="item-title">{{ title(notification) }}</div>
+            <div class="item-body" *ngIf="notification.body">{{ notification.body }}</div>
+            <div class="item-date">{{ notification.createdAt | date:'dd/MM/yyyy HH:mm' }}</div>
+          </div>
+          <span class="unread-dot" *ngIf="!notification.readAt" title="No leída"></span>
+        </li>
+      </ul>
+
+      <div class="empty-state" *ngIf="notifications.length === 0 && !loading">
+        <span class="material-icons">notifications_none</span>
+        <p>{{ unreadOnly ? 'No tienes notificaciones sin leer' : 'No tienes notificaciones' }}</p>
+      </div>
+    </div>
+
+    <div class="pagination" *ngIf="nextCursor !== null">
+      <div class="pagination-info">{{ notifications.length }} notificaciones cargadas</div>
+      <button class="btn-secondary" (click)="loadMore()" [disabled]="loadingMore">
+        {{ loadingMore ? 'Cargando...' : 'Cargar más' }}
+      </button>
+    </div>
+  </div>
+</div>

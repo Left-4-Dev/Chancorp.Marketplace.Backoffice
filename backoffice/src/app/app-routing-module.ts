@@ -55,6 +55,11 @@ const routes: Routes = [
         path: 'reviews', 
         loadChildren: () => import('./features/reviews/reviews.module').then(m => m.ReviewsModule) 
       },
+      // Own notifications of the signed-in user (admin and provider); opened from the header bell.
+      { 
+        path: 'notifications', 
+        loadChildren: () => import('./features/notifications/notifications.module').then(m => m.NotificationsModule) 
+      },
       // Rutas de proveedor (cada módulo de feature aplica RoleGuard con su rol)
       { 
         path: 'provider/products', 
