@@ -30,7 +30,8 @@ export function notificationTitle(notification: NotificationDto): string {
 /**
  * Router commands of the screen a notification points to, or null when there is none.
  * Quotes open the provider quote detail; reported reviews open the admin review list.
- * Installment and receipt notifications have no screen yet.
+ * Installment and receipt notifications open `/provider/installments?installment={id}`; that link carries a query
+ * param, so `NotificationsComponent.link` builds it and falls back to this function for the other types.
  */
 export function notificationLink(notification: NotificationDto): string[] | null {
   if (notification.type.startsWith('quote_') && notification.entityId !== null && notification.entityId !== undefined) {

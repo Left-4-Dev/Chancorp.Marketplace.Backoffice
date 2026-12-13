@@ -1,0 +1,103 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="header-info">
+      <h2>Cuotas</h2>
+      <p>Da seguimiento a las cuotas de tus créditos: registra los pagos de tus clientes y revisa sus comprobantes</p>
+    </div>
+  </div>
+
+  <div class="error-message" *ngIf="error">
+    <span class="material-icons">error</span>
+    {{ error }}
+    <button class="close-btn" (click)="error = ''">
+      <span class="material-icons">close</span>
+    </button>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button
+      *ngFor="let tab of tabs"
+      type="button"
+      role="tab"
+      class="tab"
+      [class.active]="tab.status === activeStatus"
+      [attr.aria-selected]="tab.status === activeStatus"
+      (click)="selectTab(tab.status)">
+      {{ tab.label }}
+    </button>
+  </div>
+
+  <div class="table-card">
+    <div class="table-toolbar">
+      <span class="result-count" *ngIf="installments.length > 0">
+        {{ installments.length }} cuota{{ installments.length !== 1 ? 's' : '' }} cargada{{ installments.length !== 1 ? 's' : '' }}{{ nextCursor !== null ? ' (hay más)' : '' }}
+      </span>
+      <span class="result-count" *ngIf="installments.length === 0 && !loading">Sin resultados</span>
+      <button class="btn-icon" (click)="loadInstallments()" title="Recargar">
+        <span class="material-icons">refresh</span>
+      </button>
+    </div>
+
+    <div class="table-wrapper">
+      <div class="loading-overlay" *ngIf="loading">
+        <div class="spinner"></div>
+        <span>Cargando...</span>
+      </div>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Pedido</th>
+            <th>Cliente</th>
+            <th>Cuota</th>
+            <th>Vencimiento</th>
+            <th class="num">Monto</th>
+            <th class="num">Pagado</th>
+            <th>Estado</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let installment of installments" class="clickable" (click)="openDetail(installment)">
+            <td><span class="mono">{{ installment.orderNumber }}</span></td>
+            <td>{{ installment.clientName || '—' }}</td>
+            <td>N.º {{ installment.number }}</td>
+            <td>{{ installment.dueDate | date:'dd/MM/yyyy' }}</td>
+            <td class="num">{{ installment.amount | number:'1.2-2' }}</td>
+            <td class="num"><span class="amount">{{ installment.paidAmount | number:'1.2-2' }}</span></td>
+            <td>
+              <span class="quote-state" [ngClass]="statusClass(installment.status)">{{ statusLabel(installment.status) }}</span>
+            </td>
+            <td>
+              <button type="button" class="btn-view" (click)="openDetail(installment); $event.stopPropagation()">
+                <span class="material-icons">visibility</span>
+                Ver pedido
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="installments.length === 0 && !loading">
+            <td colspan="8" class="empty-state">
+              <span class="material-icons">event_available</span>
+              <p>No hay cuotas en esta vista</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination" *ngIf="nextCursor !== null">
+      <div class="pagination-info">{{ installments.length }} cuotas cargadas</div>
+      <button class="btn-secondary" (click)="loadMore()" [disabled]="loadingMore">
+        {{ loadingMore ? 'Cargando...' : 'Cargar más' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<app-order-detail
+  *ngIf="detailOrderId !== null"
+  [orderId]="detailOrderId"
+  scope="provider"
+  (changed)="onDetailChanged()"
+  (closed)="closeDetail()">
+</app-order-detail>

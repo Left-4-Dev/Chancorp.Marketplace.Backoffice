@@ -76,6 +76,10 @@ const routes: Routes = [
         loadChildren: () => import('./features/provider-credit-offers/provider-credit-offers.module').then(m => m.ProviderCreditOffersModule) 
       },
       { 
+        path: 'provider/installments', 
+        loadChildren: () => import('./features/provider-installments/provider-installments.module').then(m => m.ProviderInstallmentsModule) 
+      },
+      { 
         path: 'provider/quotes', 
         loadChildren: () => import('./features/provider-quotes/provider-quotes.module').then(m => m.ProviderQuotesModule) 
       },

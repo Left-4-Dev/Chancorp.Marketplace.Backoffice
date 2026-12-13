@@ -8,6 +8,15 @@ import { notificationIcon, notificationLink, notificationTitle } from './notific
 /** Rows requested per keyset page. */
 const PAGE_LIMIT = 20;
 
+/** Notification types whose entity is the installment, even when `entityType` is missing. */
+const INSTALLMENT_TYPES = ['installment_due_soon', 'installment_due_today', 'installment_overdue', 'receipt_submitted'];
+
+/** Where a notification leads: router commands plus optional query params. */
+interface NotificationTarget {
+  commands: string[];
+  queryParams?: Record<string, string>;
+}
+
 /** The caller's notifications: "solo no leídas" filter, keyset "Cargar más", mark one / all as read and deep links. */
 @Component({
   selector: 'app-notifications',
@@ -29,7 +38,6 @@ export class NotificationsComponent implements OnInit {
 
   readonly title = notificationTitle;
   readonly icon = notificationIcon;
-  readonly link = notificationLink;
 
   constructor(
     private notificationService: NotificationService,
@@ -39,6 +47,19 @@ export class NotificationsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadNotifications();
+  }
+
+  /**
+   * Installment notifications open the provider installments page on that installment; everything else keeps its
+   * link from `notificationLink` (quotes, reported reviews).
+   */
+  link(notification: NotificationDto): NotificationTarget | null {
+    const hasEntity = notification.entityId !== null && notification.entityId !== undefined;
+    if (hasEntity && (notification.entityType === 'credit_installment' || INSTALLMENT_TYPES.includes(notification.type))) {
+      return { commands: ['/provider/installments'], queryParams: { installment: String(notification.entityId) } };
+    }
+    const commands = notificationLink(notification);
+    return commands ? { commands } : null;
   }
 
   get hasUnread(): boolean {
@@ -89,29 +110,33 @@ export class NotificationsComponent implements OnInit {
 
   /** Marks the notification as read (when unread) and then follows its deep link, if it has one. */
   open(notification: NotificationDto): void {
-    const target = notificationLink(notification);
+    const target = this.link(notification);
 
     if (notification.readAt) {
-      if (target) this.router.navigate(target);
+      if (target) this.go(target);
       return;
     }
 
     this.notificationService.markRead(notification.id).subscribe({
       next: () => {
         notification.readAt = new Date().toISOString();
-        if (target) this.router.navigate(target);
+        if (target) this.go(target);
         this.cdr.detectChanges();
       },
       error: (err) => {
         // A failed mark must not block the navigation.
         if (target) {
-          this.router.navigate(target);
+          this.go(target);
           return;
         }
         this.error = getErrorMessage(err, 'No se pudo marcar la notificación como leída');
         this.cdr.detectChanges();
       }
     });
+  }
+
+  private go(target: NotificationTarget): void {
+    this.router.navigate(target.commands, { queryParams: target.queryParams });
   }
 
   markAllRead(): void {
